@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyCore</title>
+<style>
+  :root { color-scheme: dark; font: 1rem system-ui; background: #0b111f; color: #e9efff }
+  main { max-width: 32rem; margin: 8vh auto; padding: 1.5rem }
+  label, progress, button { display: block; margin-top: 1rem }
+  input, button, progress { box-sizing: border-box; width: 100%; font: inherit }
+  input, button { margin-top: .4rem; padding: .65rem }
+  button { background: #294da0; border: 0; border-radius: .5rem; color: white }
+  button:disabled { opacity: .55 }
+  output { display: block; margin-top: 1rem; white-space: pre-wrap; overflow-wrap: anywhere }
+</style>
+<main>
+  <h1>MyCore</h1>
+  <p>Send a test file to this laptop.</p>
+  <form>
+    <label>Session code <input id="code" required autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+    <label>Test file <input id="file" type="file" required></label>
+    <button id="send">Send file</button>
+  </form>
+  <progress id="progress" aria-label="Upload progress" max="100" value="0"></progress>
+  <output id="status" aria-live="polite"></output>
+</main>
+<script>
+  const code = document.querySelector('#code')
+  const file = document.querySelector('#file')
+  const send = document.querySelector('#send')
+  const progress = document.querySelector('#progress')
+  const status = document.querySelector('#status')
+
+  document.querySelector('form').addEventListener('submit', event => {
+    event.preventDefault()
+    const request = new XMLHttpRequest()
+    request.open('POST', '/receive')
+    request.setRequestHeader('X-MyCore-Code', code.value.trim())
+    send.disabled = true
+    progress.value = 0
+    status.textContent = 'Sending…'
+    request.upload.onprogress = event => {
+      if (event.lengthComputable && event.total) {
+        progress.value = 100 * event.loaded / event.total
+      }
+    }
+    request.onload = () => {
+      if (request.status !== 201) {
+        status.textContent = request.responseText.trim() || 'Transfer failed.'
+        return
+      }
+      const result = JSON.parse(request.responseText)
+      const rate = (result.bytes * 8 / 1e6 / result.seconds).toFixed(2)
+      progress.value = 100
+      status.textContent = 'Saved as ' + result.name + '\n' +
+        result.bytes.toLocaleString() + ' bytes in ' + result.seconds.toFixed(2) + ' s (' + rate + ' Mbps)\n' +
+        'SHA-256 ' + result.sha256
+    }
+    request.onerror = () => { status.textContent = 'Connection lost. Reconnect and send the file again.' }
+    request.onloadend = () => { send.disabled = false }
+    request.send(file.files[0])
+  })
+</script>

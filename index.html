@@ -1,63 +1,197 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MyCore</title>
+<meta name="theme-color" content="#080f1c">
+<title>Send a file · MyCore</title>
 <style>
-  :root { color-scheme: dark; font: 1rem system-ui; background: #0b111f; color: #e9efff }
-  main { max-width: 32rem; margin: 8vh auto; padding: 1.5rem }
-  label, progress, button { display: block; margin-top: 1rem }
-  input, button, progress { box-sizing: border-box; width: 100%; font: inherit }
-  input, button { margin-top: .4rem; padding: .65rem }
-  button { background: #294da0; border: 0; border-radius: .5rem; color: white }
-  button:disabled { opacity: .55 }
-  output { display: block; margin-top: 1rem; white-space: pre-wrap; overflow-wrap: anywhere }
+  :root {
+    color-scheme: dark;
+    --bg: #080f1c;
+    --surface: #101a2c;
+    --line: #2b3b56;
+    --text: #edf3ff;
+    --muted: #aab9d1;
+    --blue: #87b0ff;
+    font: 16px/1.5 "Segoe UI", sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    background: radial-gradient(ellipse at 30% 0%, #152c52, transparent 68%), var(--bg);
+  }
+  .shell { max-width: 67rem; margin: auto; padding: 0 clamp(1rem, 5vw, 3rem); }
+  header { padding: 1.5rem 0; border-bottom: 1px solid var(--line); }
+  .wordmark { display: inline-flex; align-items: center; gap: .7rem; font-size: 1.25rem; font-weight: 700; letter-spacing: -.03em; }
+  .mark { width: 1rem; height: 1rem; border: 2px solid var(--blue); transform: rotate(45deg); border-radius: 3px; }
+  main {
+    display: grid; grid-template-columns: 1fr 1fr; align-items: start;
+    gap: clamp(1.5rem, 6vw, 5rem); padding: clamp(2rem, 8vw, 6rem) 0 2.5rem;
+  }
+  h1 {
+    margin: 0; font-family: Georgia, serif; font-weight: 400;
+    font-size: clamp(2.75rem, 7vw, 5.25rem); line-height: .99; letter-spacing: -.055em;
+  }
+  p { margin: 1rem 0 0; color: var(--muted); }
+  .intro p { max-width: 30ch; }
+  .art {
+    max-width: 20rem; height: 9rem; margin-top: 1.25rem;
+    background: radial-gradient(ellipse at 53% 62%, #5688df55, transparent 56%),
+      repeating-radial-gradient(ellipse at 53% 62%, transparent 0 17px, #759ee73d 18px 19px, transparent 20px 28px);
+    mask-image: radial-gradient(ellipse at center, black 18%, transparent 73%);
+  }
+  .panel {
+    padding: clamp(1.15rem, 4vw, 2rem); border: 1px solid var(--line);
+    border-radius: 1.3rem; background: var(--surface); box-shadow: 0 24px 60px #02071180;
+  }
+  label { display: block; font-weight: 600; }
+  label + p, .hint { margin: .25rem 0 .55rem; font-size: .85rem; }
+  .field + .field { margin-top: 1.15rem; }
+  input, button { width: 100%; font: inherit; border-radius: .65rem; }
+  input {
+    min-height: 3rem; color: var(--text); padding: .6rem .75rem;
+    border: 1px solid #475b7d; background: var(--bg);
+  }
+  input[type="file"] { padding: .45rem; }
+  input::file-selector-button {
+    border: 0; border-radius: .35rem; margin-inline-end: .65rem; padding: .4rem .55rem;
+    background: #253858; color: var(--text); font: inherit;
+  }
+  button {
+    margin-top: 1.25rem; min-height: 3rem; padding: .65rem 1rem; border: 0;
+    background: #9abaff; color: #0b1730; font-weight: 750; cursor: pointer;
+  }
+  button:hover:enabled { background: #b8ceff; }
+  button:disabled { opacity: .67; cursor: wait; }
+  :focus-visible { outline: 2px solid #b7d0ff; outline-offset: 3px; }
+  .notice { font-size: .82rem; }
+  .progress { margin-top: 1.2rem; }
+  .progress-text { font-size: .9rem; color: var(--muted); }
+  progress { display: block; width: 100%; height: .55rem; accent-color: var(--blue); margin-top: .4rem; }
+  output { display: block; margin-top: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; }
+  output:empty { display: none; }
+  output[data-state="error"] { color: #ffb4ba; }
+  output[data-state="success"] { color: #ade5d2; }
+  @media (max-width: 45rem) {
+    main { grid-template-columns: minmax(0, 1fr); }
+    .art { display: none; }
+  }
 </style>
-<main>
-  <h1>MyCore</h1>
-  <p>Send a test file to this laptop.</p>
-  <form>
-    <label>Session code <input id="code" required autocomplete="off" spellcheck="false" autocapitalize="none"></label>
-    <label>Test file <input id="file" type="file" required></label>
-    <button id="send">Send file</button>
-  </form>
-  <progress id="progress" aria-label="Upload progress" max="100" value="0"></progress>
-  <output id="status" aria-live="polite"></output>
-</main>
+</head>
+<body>
+<div class="shell">
+  <header><span class="wordmark"><span class="mark" aria-hidden="true"></span>MyCore</span></header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <h1 id="title">Send a file</h1>
+      <p>Transfer a test file from your phone to this laptop over your local network.</p>
+      <div class="art" aria-hidden="true"></div>
+    </section>
+    <section class="panel" aria-label="File transfer">
+      <form>
+        <div class="field">
+          <label for="code">Session code</label>
+          <p id="code-hint">Find it in the laptop receiver’s terminal.</p>
+          <input id="code" required autocomplete="off" spellcheck="false" autocapitalize="none"
+                 aria-describedby="code-hint">
+        </div>
+        <div class="field">
+          <label for="file">Test file</label>
+          <p class="hint" id="file-hint">Use a synthetic file. This prototype transfers over HTTP.</p>
+          <input id="file" type="file" required aria-describedby="file-hint">
+        </div>
+        <button id="send">Send file</button>
+      </form>
+      <div class="progress" id="progress-panel" hidden>
+        <div class="progress-text" id="progress-label">Upload progress</div>
+        <progress id="progress" aria-labelledby="progress-label" max="100" value="0"></progress>
+      </div>
+      <output id="status" role="status" aria-live="polite"></output>
+    </section>
+  </main>
+</div>
 <script>
+  const form = document.querySelector('form')
   const code = document.querySelector('#code')
   const file = document.querySelector('#file')
   const send = document.querySelector('#send')
+  const progressPanel = document.querySelector('#progress-panel')
   const progress = document.querySelector('#progress')
+  const progressLabel = document.querySelector('#progress-label')
   const status = document.querySelector('#status')
 
-  document.querySelector('form').addEventListener('submit', event => {
+  function showStatus(message, state) {
+    status.textContent = message
+    status.dataset.state = state
+  }
+
+  function showProgress(percent) {
+    progress.value = percent
+    progressLabel.textContent = 'Upload progress · ' + Math.floor(percent) + '%'
+  }
+
+  form.addEventListener('submit', event => {
     event.preventDefault()
+    const sessionCode = code.value.trim()
+    if (!sessionCode) {
+      showStatus('Enter the session code shown on your laptop.', 'error')
+      code.focus()
+      return
+    }
+
+    const selectedFile = file.files[0]
+    if (!selectedFile) return
     const request = new XMLHttpRequest()
     request.open('POST', '/receive')
-    request.setRequestHeader('X-MyCore-Code', code.value.trim())
+    request.setRequestHeader('X-MyCore-Code', sessionCode)
     send.disabled = true
-    progress.value = 0
-    status.textContent = 'Sending…'
+    code.disabled = true
+    file.disabled = true
+    send.textContent = 'Sending…'
+    progressPanel.hidden = false
+    showProgress(0)
+    showStatus('', 'sending')
+
     request.upload.onprogress = event => {
       if (event.lengthComputable && event.total) {
-        progress.value = 100 * event.loaded / event.total
+        showProgress(100 * event.loaded / event.total)
       }
+    }
+    request.upload.onload = () => {
+      showProgress(100)
+      showStatus('Waiting for the laptop to finish saving…', 'sending')
     }
     request.onload = () => {
       if (request.status !== 201) {
-        status.textContent = request.responseText.trim() || 'Transfer failed.'
+        const plainText = (request.getResponseHeader('Content-Type') || '').startsWith('text/plain')
+        showStatus((plainText && request.responseText.trim()) || 'Transfer failed. Try again.', 'error')
         return
       }
-      const result = JSON.parse(request.responseText)
-      const rate = (result.bytes * 8 / 1e6 / result.seconds).toFixed(2)
-      progress.value = 100
-      status.textContent = 'Saved as ' + result.name + '\n' +
-        result.bytes.toLocaleString() + ' bytes in ' + result.seconds.toFixed(2) + ' s (' + rate + ' Mbps)\n' +
-        'SHA-256 ' + result.sha256
+      try {
+        const result = JSON.parse(request.responseText)
+        const rate = (result.bytes * 8 / 1e6 / result.seconds).toFixed(2)
+        showProgress(100)
+        showStatus('Saved as ' + result.name + '\n' +
+          result.bytes.toLocaleString() + ' bytes in ' + result.seconds.toFixed(2) + ' s (' + rate + ' Mbps)\n' +
+          'SHA-256 ' + result.sha256, 'success')
+      } catch {
+        showStatus('The laptop returned an unreadable receipt. Check its received folder.', 'error')
+      }
     }
-    request.onerror = () => { status.textContent = 'Connection lost. Reconnect and send the file again.' }
-    request.onloadend = () => { send.disabled = false }
-    request.send(file.files[0])
+    request.onerror = () => {
+      showStatus('Connection lost. Reconnect to the laptop and try again.', 'error')
+    }
+    request.onloadend = () => {
+      send.disabled = false
+      code.disabled = false
+      file.disabled = false
+      send.textContent = 'Send file'
+    }
+    request.send(selectedFile)
   })
 </script>
+</body>
+</html>

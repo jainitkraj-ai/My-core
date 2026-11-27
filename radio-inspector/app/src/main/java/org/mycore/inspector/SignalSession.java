@@ -20,7 +20,7 @@ public final class SignalSession implements AutoCloseable {
    download=MbmsDownloadSession.create(context,executor,new MbmsDownloadSessionCallback(){
     @Override public void onMiddlewareReady(){
      log.write("Download middleware ready");
-     if(download!=null) log.write("Download discovery return: "+download.requestUpdateFileServices(Collections.emptyList()));
+     if(download!=null) download.requestUpdateFileServices(Collections.emptyList());
     }
     @Override public void onError(int code,String message){log.write("Download error "+code+": "+message);}
     @Override public void onFileServicesUpdated(List<FileServiceInfo> services){
@@ -34,7 +34,7 @@ public final class SignalSession implements AutoCloseable {
    streaming=MbmsStreamingSession.create(context,executor,new MbmsStreamingSessionCallback(){
     @Override public void onMiddlewareReady(){
      log.write("Streaming middleware ready");
-     if(streaming!=null) log.write("Streaming discovery return: "+streaming.requestUpdateStreamingServices(Collections.emptyList()));
+     if(streaming!=null) streaming.requestUpdateStreamingServices(Collections.emptyList());
     }
     @Override public void onError(int code,String message){log.write("Streaming error "+code+": "+message);}
     @Override public void onStreamingServicesUpdated(List<StreamingServiceInfo> services){

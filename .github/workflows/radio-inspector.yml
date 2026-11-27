@@ -14,6 +14,8 @@ jobs:
         with:
           gradle-version: '8.9'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install native build tools
         run: |
           sdkmanager --install 'platforms;android-35' 'ndk;27.0.12077973' 'cmake;3.22.1'

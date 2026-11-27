@@ -14,7 +14,7 @@ public final class SignalSession implements AutoCloseable {
  private final Executor executor;
  private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
  private int generation;
- private boolean downloadReply, streamingReply;
+ private boolean downloadReply, streamingReply, downloadAccepted, streamingAccepted;
  public SignalSession(Context context, Log log) {
   this.log=log; this.executor=command->handler.post(command);
  }
@@ -23,17 +23,17 @@ public final class SignalSession implements AutoCloseable {
   final List<String> filters=Collections.unmodifiableList(new ArrayList<>(classes));
   close();
   final int run= generation;
-  downloadReply=false; streamingReply=false;
+  downloadReply=false; streamingReply=false; downloadAccepted=false; streamingAccepted=false;
   log.write("Requesting middleware service inventory; no user files needed.");
-  handler.postDelayed(()->{if(run==generation) log.write("Discovery summary: download callback="+downloadReply+", streaming callback="+streamingReply+". No callback is not proof of no service.");},30000);
+  handler.postDelayed(()->{if(run==generation) log.write("Discovery summary: download request accepted="+downloadAccepted+", streaming request accepted="+streamingAccepted+", download callback="+downloadReply+", streaming callback="+streamingReply+". No callback is not proof of no service.");},30000);
   try {
    download=MbmsDownloadSession.create(context,executor,new MbmsDownloadSessionCallback(){
     @Override public void onMiddlewareReady(){
      log.write("Download middleware ready");
      if(run!=generation)return;
-     requestServices(run,filters,true,0);
+     handler.postDelayed(()->requestServices(run,filters,true,0),1500);
     }
-    @Override public void onError(int code,String message){log.write("Download error "+code+": "+message);}
+    @Override public void onError(int code,String message){if(run==generation)log.write("Download error "+code+": "+message);}
     @Override public void onFileServicesUpdated(List<FileServiceInfo> services){
      if(run!=generation)return;
      downloadReply=true;
@@ -49,16 +49,16 @@ public final class SignalSession implements AutoCloseable {
     @Override public void onMiddlewareReady(){
      log.write("Streaming middleware ready");
      if(run!=generation)return;
-     requestServices(run,filters,false,0);
+     handler.postDelayed(()->requestServices(run,filters,false,0),1500);
     }
-    @Override public void onError(int code,String message){log.write("Streaming error "+code+": "+message);}
+    @Override public void onError(int code,String message){if(run==generation)log.write("Streaming error "+code+": "+message);}
     @Override public void onStreamingServicesUpdated(List<StreamingServiceInfo> services){
      if(run!=generation)return;
      streamingReply=true;
      log.write("Streaming services: "+services.size());
      if(services.isEmpty())log.write("No matching streaming services advertised for this request.");
      for(StreamingServiceInfo s:services) log.write("Service ID: "+s.getServiceId());
-     if(!services.isEmpty() && activeStream==null && streaming!=null){
+     if(streamingAccepted && !services.isEmpty() && activeStream==null && streaming!=null){
       try {activeStream=streaming.startStreaming(services.get(0),executor,new StreamingServiceCallback(){
        @Override public void onStreamStateUpdated(int state,int reason){if(run==generation)log.write("Stream state="+state+" reason="+reason+"; payload reception not verified.");}
        @Override public void onError(int code,String message){if(run==generation)log.write("Stream error "+code+": "+message);}
@@ -75,6 +75,7 @@ public final class SignalSession implements AutoCloseable {
   try {
    if(file){if(download==null)throw new IllegalStateException("No download session");download.requestUpdateFileServices(filters);}
    else {if(streaming==null)throw new IllegalStateException("No streaming session");streaming.requestUpdateStreamingServices(filters);}
+   if(file)downloadAccepted=true;else streamingAccepted=true;
    log.write(name+" request accepted by API; awaiting service response.");
   }catch(IllegalStateException e){
    log.write(name+" initialization unavailable, attempt "+(attempt+1)+": "+e.getMessage());

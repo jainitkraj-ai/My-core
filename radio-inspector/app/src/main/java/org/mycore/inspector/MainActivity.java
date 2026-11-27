@@ -9,12 +9,14 @@ public class MainActivity extends Activity {
  super.onCreate(b);
  LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setPadding(24,24,24,24); l.setBackgroundColor(0xff090f1c);
  ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.mycore_logo);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setContentDescription("MyCore logo");l.addView(logo,new LinearLayout.LayoutParams(-1,(int)(180*getResources().getDisplayMetrics().density)));
- TextView title=new TextView(this);title.setText("MyCore | Signal Engine v0.1.1");title.setTextSize(20);title.setTextColor(0xffe5edff);title.setGravity(android.view.Gravity.CENTER);l.addView(title);
+ TextView title=new TextView(this);title.setText("MyCore | Signal Engine");title.setTextSize(20);title.setTextColor(0xffe5edff);title.setGravity(android.view.Gravity.CENTER);l.addView(title);
  EditText serviceClass=new EditText(this);serviceClass.setSingleLine(true);serviceClass.setHint("Carrier service class (optional)");l.addView(serviceClass);
+ Button nativeTest=new Button(this);nativeTest.setText("Test native signal core");l.addView(nativeTest);
  Button start=new Button(this);start.setText("Start cellular broadcast session");l.addView(start);
  Button stop=new Button(this);stop.setText("Stop session");l.addView(stop);
  Button copy=new Button(this);copy.setText("Copy execution log");l.addView(copy);
  ScrollView s=new ScrollView(this);TextView report=new TextView(this);report.setTextIsSelectable(true);report.setTextColor(0xffcbd5e1);report.setPadding(16,16,16,16);report.setBackgroundColor(0xff101a2b);s.addView(report);l.addView(s,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
+ nativeTest.setOnClickListener(v->report.append(SignalCore.status()+"\n"));
  session=new SignalSession(this,msg->report.append(msg+"\n"));
  start.setOnClickListener(v->{report.setText("Starting live MBMS sessions. No SMS or internet fallback.\n");String filter=serviceClass.getText().toString().trim();session.start(this,filter.isEmpty()?java.util.Collections.emptyList():java.util.Arrays.asList(filter.split("\\s*,\\s*")));});
  stop.setOnClickListener(v->{session.close();report.append("Sessions closed.\n");});

@@ -1,9 +1,10 @@
-name: MyCore Radio Inspector APK
+name: MyCore Signal Engine APK
 on:
   workflow_dispatch:
   push:
     paths:
       - 'radio-inspector/**'
+      - 'file_0000000097e481fabf890677f6f70097.webp'
       - '.github/workflows/radio-inspector.yml'
 jobs:
   build:
@@ -18,7 +19,13 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle -p radio-inspector :app:assembleDebug
+      - name: Verify original artwork and APK
+        run: |
+          cmp file_0000000097e481fabf890677f6f70097.webp radio-inspector/app/build/generated/mycoreBrand/res/drawable-nodpi/mycore_logo.webp
+          unzip -t radio-inspector/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l radio-inspector/app/build/outputs/apk/debug/app-debug.apk | grep -i '\.webp'
       - uses: actions/upload-artifact@v4
         with:
-          name: MyCore-Radio-Inspector
+          name: MyCore-Signal-Engine
+          if-no-files-found: error
           path: radio-inspector/app/build/outputs/apk/debug/app-debug.apk

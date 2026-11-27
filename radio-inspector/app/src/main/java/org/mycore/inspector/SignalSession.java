@@ -31,7 +31,7 @@ public final class SignalSession implements AutoCloseable {
     @Override public void onMiddlewareReady(){
      log.write("Download middleware ready");
      if(run!=generation)return;
-     try {if(download!=null) download.requestUpdateFileServices(filters);} catch(RuntimeException e){log.write("Download request failed: "+e);}
+     requestServices(run,filters,true,0);
     }
     @Override public void onError(int code,String message){log.write("Download error "+code+": "+message);}
     @Override public void onFileServicesUpdated(List<FileServiceInfo> services){
@@ -49,7 +49,7 @@ public final class SignalSession implements AutoCloseable {
     @Override public void onMiddlewareReady(){
      log.write("Streaming middleware ready");
      if(run!=generation)return;
-     try {if(streaming!=null) streaming.requestUpdateStreamingServices(filters);} catch(RuntimeException e){log.write("Streaming request failed: "+e);}
+     requestServices(run,filters,false,0);
     }
     @Override public void onError(int code,String message){log.write("Streaming error "+code+": "+message);}
     @Override public void onStreamingServicesUpdated(List<StreamingServiceInfo> services){
@@ -68,6 +68,19 @@ public final class SignalSession implements AutoCloseable {
    });
    log.write("Streaming session created: "+(streaming!=null));
   } catch(RuntimeException e){log.write("Streaming unavailable: "+e);}
+ }
+ private void requestServices(int run,List<String> filters,boolean file,int attempt){
+  if(run!=generation)return;
+  String name=file?"Download":"Streaming";
+  try {
+   if(file){if(download==null)throw new IllegalStateException("No download session");download.requestUpdateFileServices(filters);}
+   else {if(streaming==null)throw new IllegalStateException("No streaming session");streaming.requestUpdateStreamingServices(filters);}
+   log.write(name+" request accepted by API; awaiting service response.");
+  }catch(IllegalStateException e){
+   log.write(name+" initialization unavailable, attempt "+(attempt+1)+": "+e.getMessage());
+   if(attempt<3)handler.postDelayed(()->requestServices(run,filters,file,attempt+1),1000L*(attempt+1));
+   else log.write(name+" blocked after bounded retries; carrier or middleware support remains unverified.");
+  }catch(RuntimeException e){log.write(name+" request failed: "+e);}
  }
  @Override public void close(){
   generation++;

@@ -1,11 +1,6 @@
 name: MyCore Signal Engine APK
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'radio-inspector/**'
-      - 'file_0000000097e481fabf890677f6f70097.webp'
-      - '.github/workflows/radio-inspector.yml'
 jobs:
   build:
     runs-on: ubuntu-latest

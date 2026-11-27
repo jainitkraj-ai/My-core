@@ -13,12 +13,14 @@ public class MainActivity extends Activity {
  EditText serviceClass=new EditText(this);serviceClass.setSingleLine(true);serviceClass.setHint("Carrier service class (optional)");l.addView(serviceClass);
  Button nativeTest=new Button(this);nativeTest.setText("Test native signal core");l.addView(nativeTest);
  Button audioTest=new Button(this);audioTest.setText("Test pager/fax audio codec");l.addView(audioTest);
+ Button acoustic=new Button(this);acoustic.setText("Transmit physical audio test");l.addView(acoustic);
  Button start=new Button(this);start.setText("Start cellular broadcast session");l.addView(start);
  Button stop=new Button(this);stop.setText("Stop session");l.addView(stop);
  Button copy=new Button(this);copy.setText("Copy execution log");l.addView(copy);
  ScrollView s=new ScrollView(this);TextView report=new TextView(this);report.setTextIsSelectable(true);report.setTextColor(0xffcbd5e1);report.setPadding(16,16,16,16);report.setBackgroundColor(0xff101a2b);s.addView(report);l.addView(s,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
  nativeTest.setOnClickListener(v->{report.append(SignalCore.status()+"\n");try(RadioTransport radio=RadioTransport.unavailable()){report.append("Physical uplink: "+radio.state()+" — "+radio.description()+"\n");}});
  audioTest.setOnClickListener(v->{audioTest.setEnabled(false);new Thread(()->{String result;try{result=AudioSignalCore.selfTest();}catch(RuntimeException e){result="Audio test failed: "+e.getMessage();}final String msg=result;runOnUiThread(()->{if(!isDestroyed()){report.append(msg+"\n");audioTest.setEnabled(true);}});}).start();});
+ acoustic.setOnClickListener(v->{acoustic.setEnabled(false);new Thread(()->{String result;try{AcousticSender.send();result="Speaker playback completed; remote reception not verified.";}catch(RuntimeException e){result="Speaker test failed: "+e.getMessage();}final String msg=result;runOnUiThread(()->{if(!isDestroyed()){report.append(msg+"\n");acoustic.setEnabled(true);}});}).start();});
  session=new SignalSession(this,msg->report.append(msg+"\n"));
  start.setOnClickListener(v->{report.setText("Starting live MBMS sessions. No SMS or internet fallback.\n");String filter=serviceClass.getText().toString().trim();session.start(this,filter.isEmpty()?java.util.Collections.emptyList():java.util.Arrays.asList(filter.split("\\s*,\\s*")));});
  stop.setOnClickListener(v->{session.close();report.append("Sessions closed.\n");});

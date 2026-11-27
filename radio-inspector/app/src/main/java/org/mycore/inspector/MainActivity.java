@@ -16,7 +16,7 @@ public class MainActivity extends Activity {
  Button stop=new Button(this);stop.setText("Stop session");l.addView(stop);
  Button copy=new Button(this);copy.setText("Copy execution log");l.addView(copy);
  ScrollView s=new ScrollView(this);TextView report=new TextView(this);report.setTextIsSelectable(true);report.setTextColor(0xffcbd5e1);report.setPadding(16,16,16,16);report.setBackgroundColor(0xff101a2b);s.addView(report);l.addView(s,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
- nativeTest.setOnClickListener(v->report.append(SignalCore.status()+"\n"));
+ nativeTest.setOnClickListener(v->{report.append(SignalCore.status()+"\n");try(RadioTransport radio=RadioTransport.unavailable()){report.append("Physical uplink: "+radio.state()+" — "+radio.description()+"\n");}});
  session=new SignalSession(this,msg->report.append(msg+"\n"));
  start.setOnClickListener(v->{report.setText("Starting live MBMS sessions. No SMS or internet fallback.\n");String filter=serviceClass.getText().toString().trim();session.start(this,filter.isEmpty()?java.util.Collections.emptyList():java.util.Arrays.asList(filter.split("\\s*,\\s*")));});
  stop.setOnClickListener(v->{session.close();report.append("Sessions closed.\n");});

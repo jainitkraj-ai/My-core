@@ -1,5 +1,5 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'org.mycore.inspector'; compileSdk 35; defaultConfig { applicationId 'org.mycore.inspector'; minSdk 26; targetSdk 35; versionCode 2; versionName '0.1.1' } }
+android { namespace 'org.mycore.inspector'; compileSdk 35; defaultConfig { applicationId 'org.mycore.inspector'; minSdk 26; targetSdk 35; versionCode 3; versionName '0.1.2' } }
 
 def brandRes = layout.buildDirectory.dir('generated/mycoreBrand/res')
 android.sourceSets.main.res.srcDir(brandRes)

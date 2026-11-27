@@ -9,6 +9,7 @@ public final class SignalSession implements AutoCloseable {
  public interface Log { void write(String message); }
  private MbmsDownloadSession download;
  private MbmsStreamingSession streaming;
+ private StreamingService activeStream;
  private final Log log;
  private final Executor executor;
  private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -17,7 +18,9 @@ public final class SignalSession implements AutoCloseable {
  public SignalSession(Context context, Log log) {
   this.log=log; this.executor=command->handler.post(command);
  }
- public void start(Context context) {
+ public void start(Context context) { start(context, Collections.emptyList()); }
+ public void start(Context context, List<String> classes) {
+  final List<String> filters=Collections.unmodifiableList(new ArrayList<>(classes));
   close();
   final int run= generation;
   downloadReply=false; streamingReply=false;
@@ -28,7 +31,7 @@ public final class SignalSession implements AutoCloseable {
     @Override public void onMiddlewareReady(){
      log.write("Download middleware ready");
      if(run!=generation)return;
-     try {if(download!=null) download.requestUpdateFileServices(Collections.emptyList());} catch(RuntimeException e){log.write("Download request failed: "+e);}
+     try {if(download!=null) download.requestUpdateFileServices(filters);} catch(RuntimeException e){log.write("Download request failed: "+e);}
     }
     @Override public void onError(int code,String message){log.write("Download error "+code+": "+message);}
     @Override public void onFileServicesUpdated(List<FileServiceInfo> services){
@@ -46,7 +49,7 @@ public final class SignalSession implements AutoCloseable {
     @Override public void onMiddlewareReady(){
      log.write("Streaming middleware ready");
      if(run!=generation)return;
-     try {if(streaming!=null) streaming.requestUpdateStreamingServices(Collections.emptyList());} catch(RuntimeException e){log.write("Streaming request failed: "+e);}
+     try {if(streaming!=null) streaming.requestUpdateStreamingServices(filters);} catch(RuntimeException e){log.write("Streaming request failed: "+e);}
     }
     @Override public void onError(int code,String message){log.write("Streaming error "+code+": "+message);}
     @Override public void onStreamingServicesUpdated(List<StreamingServiceInfo> services){
@@ -55,6 +58,12 @@ public final class SignalSession implements AutoCloseable {
      log.write("Streaming services: "+services.size());
      if(services.isEmpty())log.write("No matching streaming services advertised for this request.");
      for(StreamingServiceInfo s:services) log.write("Service ID: "+s.getServiceId());
+     if(!services.isEmpty() && activeStream==null && streaming!=null){
+      try {activeStream=streaming.startStreaming(services.get(0),executor,new StreamingServiceCallback(){
+       @Override public void onStreamStateUpdated(int state,int reason){if(run==generation)log.write("Stream state="+state+" reason="+reason+"; payload reception not verified.");}
+       @Override public void onError(int code,String message){if(run==generation)log.write("Stream error "+code+": "+message);}
+      });log.write("Advertised stream start requested: "+(activeStream!=null));}catch(RuntimeException e){log.write("Stream start failed: "+e);}
+     }
     }
    });
    log.write("Streaming session created: "+(streaming!=null));
@@ -64,6 +73,7 @@ public final class SignalSession implements AutoCloseable {
   generation++;
   handler.removeCallbacksAndMessages(null);
   if(download!=null){try{download.close();}catch(RuntimeException e){log.write(e.toString());} download=null;}
+  if(activeStream!=null){try{activeStream.close();}catch(RuntimeException e){log.write(e.toString());}activeStream=null;}
   if(streaming!=null){try{streaming.close();}catch(RuntimeException e){log.write(e.toString());} streaming=null;}
  }
 }

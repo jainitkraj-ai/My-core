@@ -1,6 +1,7 @@
-"""Offline MyCore acoustic test receiver. Requires numpy and sounddevice."""
+"""Offline MyCore acoustic test receiver. Requires numpy, scipy and sounddevice."""
 import numpy as np
-import sounddevice as sd
+from scipy.signal import butter, sosfiltfilt, resample_poly
+from math import gcd
 import zlib
 import hashlib
 
@@ -11,12 +12,22 @@ FRAME=47
 ID=bytes([1])+bytes(31)
 PAYLOAD=bytes([0,1,2,127,255])
 
-def decode(samples):
+def decode(samples, rate=RATE):
     x=np.asarray(samples,dtype=float).reshape(-1)
+    if rate != RATE:
+        g=gcd(int(rate),RATE)
+        x=resample_poly(x,RATE//g,int(rate)//g)
+    if len(x)<(PRE+FRAME*8)*N:
+        raise ValueError('Recording too short')
+    x=sosfiltfilt(butter(4,[850,2400],fs=RATE,btype='bandpass',output='sos'),x)
+    peak=np.max(np.abs(x))
+    if peak<1e-8: raise ValueError('No audio signal')
+    x=x/peak
     t=np.arange(N)/RATE
     kernels=[np.exp(-2j*np.pi*f*t) for f in (1200,2000)]
     a,b=[np.abs(np.correlate(x,k,mode="valid"))**2 for k in kernels]
     scores=(b-a)/(a+b+1e-12)
+    scores[a+b<np.max(a+b)*0.001]=0
     count=(PRE+FRAME*8)*N
     if len(x)<count:
         raise ValueError("Recording too short")
@@ -27,10 +38,10 @@ def decode(samples):
         if len(s)<PRE+FRAME*8:
             continue
         corr=np.correlate(s,pattern,mode="valid")[:len(s)-PRE-FRAME*8+1]
-        for i in np.argsort(corr)[-12:]:
+        for i in np.argsort(corr)[-64:]:
             candidates.append((corr[i],phase,int(i)))
     for score,phase,i in sorted(candidates,reverse=True):
-        if score<60:
+        if score<30:
             break
         bits=(scores[phase::N][i+PRE:i+PRE+FRAME*8]>0).astype(np.uint8)
         frame=np.packbits(bits).tobytes()
@@ -45,11 +56,13 @@ def decode(samples):
     raise ValueError("No valid test frame found")
 
 if __name__=="__main__":
-    print("Recording for 12 seconds. Press Transmit physical audio test on phone now.",flush=True)
-    audio=sd.rec(12*RATE,samplerate=RATE,channels=1,dtype="float32")
+    import sounddevice as sd
+    rate=int(sd.query_devices(kind="input")["default_samplerate"])
+    print("Recording for 15 seconds. Press Transmit physical audio test on phone now.",flush=True)
+    audio=sd.rec(15*rate,samplerate=rate,channels=1,dtype="float32")
     sd.wait()
     try:
-        data=decode(audio)
+        data=decode(audio,rate)
         print("Physical acoustic reception PASS:",data.hex(), "SHA256:",hashlib.sha256(data).hexdigest())
     except ValueError as e:
         print("Reception NOT verified:",e)

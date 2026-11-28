@@ -20,7 +20,16 @@ public class MainActivity extends Activity {
  Button copy=new Button(this);copy.setText("Copy execution log");l.addView(copy);
  ScrollView s=new ScrollView(this);TextView report=new TextView(this);report.setTextIsSelectable(true);report.setTextColor(0xffcbd5e1);report.setPadding(16,16,16,16);report.setBackgroundColor(0xff101a2b);s.addView(report);l.addView(s,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
  nativeTest.setOnClickListener(v->{report.append(SignalCore.status()+"\n");try(RadioTransport radio=RadioTransport.unavailable()){report.append("Physical uplink: "+radio.state()+" — "+radio.description()+"\n");}});
- hardware.setOnClickListener(v->report.append(SignalCore.hardwareStatus()+"\n"));
+ hardware.setOnClickListener(v->{
+ hardware.setEnabled(false);
+ report.append("Starting read-only QRTR/QMI diagnostics. No RF payload transmission.\n");
+ new Thread(()->{
+  String outcome;
+  try{outcome=SignalCore.hardwareStatus();}catch(RuntimeException e){outcome="Hardware diagnostic failed: "+e.getMessage();}
+  final String message=outcome;
+  runOnUiThread(()->{if(!isDestroyed()){report.append(message+"\n");hardware.setEnabled(true);}});
+ }).start();
+ });
  audioTest.setOnClickListener(v->{audioTest.setEnabled(false);new Thread(()->{String result;try{result=AudioSignalCore.selfTest();}catch(RuntimeException e){result="Audio test failed: "+e.getMessage();}final String msg=result;runOnUiThread(()->{if(!isDestroyed()){report.append(msg+"\n");audioTest.setEnabled(true);}});}).start();});
  acoustic.setOnClickListener(v->{acoustic.setEnabled(false);new Thread(()->{String result;try{result=AcousticSender.send();}catch(RuntimeException e){result="Speaker test failed: "+e.getMessage();}final String msg=result;runOnUiThread(()->{if(!isDestroyed()){report.append(msg+"\n");acoustic.setEnabled(true);}});}).start();});
  session=new SignalSession(this,msg->report.append(msg+"\n"));

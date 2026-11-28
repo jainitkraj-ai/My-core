@@ -41,7 +41,9 @@ jobs:
           set -eu
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           "$signer" verify --print-certs radio-inspector/app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/mycore-cert.txt"
-          actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/mycore-cert.txt")
+          cat "$RUNNER_TEMP/mycore-cert.txt"
+          actual=$(awk 'tolower($0) ~ /certificate sha-256 digest/ && tolower($0) !~ /lineage|source stamp/ { sub(/^.*[Dd]igest:[[:space:]]*/, ""); gsub(/[:[:space:]]/, ""); if (length($0)==64 && $0 ~ /^[[:xdigit:]]+$/) print tolower($0) }' "$RUNNER_TEMP/mycore-cert.txt" | sort -u)
+          test -n "$actual" || { echo "::error::APK certificate fingerprint could not be parsed"; exit 1; }
           expected=$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr 'A-F' 'a-f')
           test -n "$actual" && test "$actual" = "$expected" || { echo "::error::Signing certificate mismatch: actual=$actual expected=$expected"; exit 1; }
       - name: Verify original artwork and APK

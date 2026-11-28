@@ -12,7 +12,7 @@ FRAME=47
 ID=bytes([1])+bytes(31)
 PAYLOAD=bytes([0,1,2,127,255])
 
-def decode(samples, rate=RATE):
+def decode(samples, rate=RATE, diagnostics=False):
     x=np.asarray(samples,dtype=float).reshape(-1)
     if rate != RATE:
         g=gcd(int(rate),RATE)
@@ -52,7 +52,7 @@ def decode(samples, rate=RATE):
         if zlib.crc32(frame[:-4])!=int.from_bytes(frame[-4:],"big"):
             continue
         if frame[38:-4]==PAYLOAD:
-            return frame[38:-4]
+            return (frame[38:-4], float(score)) if diagnostics else frame[38:-4]
     raise ValueError("No valid test frame found")
 
 if __name__=="__main__":
@@ -62,8 +62,8 @@ if __name__=="__main__":
     audio=sd.rec(15*rate,samplerate=rate,channels=1,dtype="float32")
     sd.wait()
     try:
-        data=decode(audio,rate)
-        print("Physical acoustic reception PASS:",data.hex(), "SHA256:",hashlib.sha256(data).hexdigest())
+        data, lock=decode(audio,rate,diagnostics=True)
+        print("Physical acoustic reception PASS:",data.hex(), "Lock score:", round(lock,2), "SHA256:",hashlib.sha256(data).hexdigest())
     except ValueError as e:
         print("Reception NOT verified:",e)
         raise SystemExit(1)

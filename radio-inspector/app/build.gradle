@@ -3,10 +3,10 @@ android { namespace 'org.mycore.inspector'; compileSdk 35; defaultConfig { appli
 
 def brandRes = layout.buildDirectory.dir('generated/mycoreBrand/res')
 android.sourceSets.main.res.srcDir(brandRes)
-tasks.register('prepareMyCoreBrand', Copy) {
-    from(rootProject.file('../file_0000000097e481fabf890677f6f70097.webp'))
+tasks.register('prepareMyCoreBrand', Sync) {
+    from(rootProject.file('../IMG_20261128_103135.png'))
     into(brandRes.map { it.dir('drawable-nodpi') })
-    rename { 'mycore_logo.webp' }
+    rename { 'mycore_logo.png' }
 }
 tasks.named('preBuild').configure { dependsOn('prepareMyCoreBrand') }
 

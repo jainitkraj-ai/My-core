@@ -22,9 +22,9 @@ jobs:
       - run: gradle -p radio-inspector :app:assembleDebug
       - name: Verify original artwork and APK
         run: |
-          cmp file_0000000097e481fabf890677f6f70097.webp radio-inspector/app/build/generated/mycoreBrand/res/drawable-nodpi/mycore_logo.webp
+          cmp IMG_20261128_103135.png radio-inspector/app/build/generated/mycoreBrand/res/drawable-nodpi/mycore_logo.png
           unzip -t radio-inspector/app/build/outputs/apk/debug/app-debug.apk
-          unzip -l radio-inspector/app/build/outputs/apk/debug/app-debug.apk | grep -i '\.webp'
+          unzip -l radio-inspector/app/build/outputs/apk/debug/app-debug.apk | grep -i 'mycore_logo\.png'
       - name: Verify ARM64 native library
         run: unzip -l radio-inspector/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libmycore_spl.so'
       - uses: actions/upload-artifact@v4

@@ -24,3 +24,17 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_org_mycore_inspector_SignalCore_fra
  if(out)e->SetByteArrayRegion(out,0,static_cast<jsize>(b.size()),reinterpret_cast<const jbyte*>(b.data()));
  return out;
 }
+
+#include <sys/socket.h>
+#include <unistd.h>
+#include <cerrno>
+#include <cstring>
+#include <string>
+extern "C" JNIEXPORT jstring JNICALL Java_org_mycore_inspector_SignalCore_probeQrtr(JNIEnv* env,jclass){
+ // Linux UAPI AF_QIPCRTR = 42. No modem commands or RF transmission.
+ int fd=socket(42,SOCK_DGRAM|SOCK_CLOEXEC,0);
+ std::string result;
+ if(fd<0){int err=errno;result="QRTR socket unavailable: errno "+std::to_string(err)+" ("+strerror(err)+")";}
+ else {close(fd);result="QRTR socket opened successfully. Modem service access and uplink remain unverified.";}
+ return env->NewStringUTF(result.c_str());
+}

@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <cstdio>
 #include <cstdint>
 #include <vector>
 static uint32_t crc(const std::vector<uint8_t>& b) {
@@ -36,7 +37,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_org_mycore_inspector_SignalCore_fra
 #include <sstream>
 #include <linux/qrtr.h>
 #include <endian.h>
-extern "C" JNIEXPORT jstring JNICALL Java_org_mycore_inspector_SignalCore_probeQrtr(JNIEnv* env,jclass){
+static std::string probeQrtr(){
  // Linux UAPI AF_QIPCRTR = 42. Read-only discovery and DMS revision query.
  int fd=socket(42,SOCK_DGRAM|SOCK_CLOEXEC,0);
  std::string result;
@@ -104,5 +105,17 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_mycore_inspector_SignalCore_probeQ
  close(fd);
  result+="\nPhysical RF uplink and reception NOT verified.";
 }
- return env->NewStringUTF(result.c_str());
+ return result;
 }
+
+extern "C" JNIEXPORT jstring JNICALL Java_org_mycore_inspector_SignalCore_probeQrtr(JNIEnv* env,jclass){
+ return env->NewStringUTF(probeQrtr().c_str());
+}
+
+#ifdef MYCORE_SHELL_PROBE
+int main(){
+ std::printf("Execution UID: %u\n", static_cast<unsigned>(getuid()));
+ std::puts(probeQrtr().c_str());
+ return 0;
+}
+#endif

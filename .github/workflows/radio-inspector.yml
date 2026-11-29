@@ -61,3 +61,12 @@ jobs:
           name: MyCore-Signal-Engine
           if-no-files-found: error
           path: radio-inspector/app/build/outputs/apk/debug/app-debug.apk
+      - name: Build standalone shell probe
+        run: |
+          "$ANDROID_HOME/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++" -std=c++17 -O2 -static-libstdc++ -DMYCORE_SHELL_PROBE=1 radio-inspector/app/src/main/cpp/spl.cpp -o "$RUNNER_TEMP/mycore_qrtr_probe"
+          test -s "$RUNNER_TEMP/mycore_qrtr_probe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyCore-QRTR-Shell-Probe
+          if-no-files-found: error
+          path: ${{ runner.temp }}/mycore_qrtr_probe

@@ -1,14 +1,38 @@
-# MyCore 0.1
+# MyCore v12
 
-This standalone prototype tests the transfer path ahead of the Android APK. The laptop runs the receiver and the phone opens it in a browser. MyCore streams the file to disk, calculates its SHA-256, and returns the server-side transfer time and average rate.
+MyCore transfers files and memory commands over a reachable TCP connection. Use the Android and Python components from this release together. A v11 client cannot complete v12 identity checks. Existing Android installs should be updated in place with the same signing key.
 
-## First hotspot test
+## Windows receiver
 
-1. Enable your phone's Wi-Fi hotspot and connect the laptop. The laptop can use Wi-Fi without a SIM.
-2. Open a terminal in this folder on the laptop. With Python 3.9 or newer, run `python3 receiver.py --bind LAPTOP_HOTSPOT_IP` (on Windows, use `py -3` in place of `python3`), replacing the placeholder with the laptop's IPv4 address on that Wi-Fi connection. If prompted, permit inbound connections on the private network.
-3. On the phone, open `http://LAPTOP_HOTSPOT_IP:8765/`. Enter the session code printed in the laptop terminal and select a small test file.
-4. Repeat with a synthetic 500 MB file. Compare the displayed SHA-256 with the source hash. The laptop saves each successful upload as a distinct binary under `received/`.
+Use Python 3.10 or newer. From the project root, run the following in PowerShell under the same Windows user that owns the inbox.
 
-Use synthetic test files on your private hotspot. This prototype uses HTTP, so the file and session code travel in plaintext. The receiver requires a destination filesystem with hard-link support, such as NTFS, ext4, or APFS. An interrupted upload is retried from the beginning. The session code changes whenever you restart the receiver.
+```powershell
+python -m pip install -r requirements.txt
+python receiver.py --bind 0.0.0.0 --port 5050 --out C:/MyCore_Core/inbox --reveal-secrets
+```
 
-This path measures local Wi-Fi transfer. A separate remote test is required to measure a path that uses BSNL mobile data. Trusted-device enrollment, encrypted transport, automatic replication, and the native Android interface are future milestones.
+Use your existing inbox path if different. Display credentials only for initial pairing in a private console. Omit --reveal-secrets for subsequent starts. Windows protects newly generated storage keys and Python identities with DPAPI. Keep the inbox, its hidden key files, the Windows account and their backups together. For a fresh installation never copy keys from a distributed source archive. Existing keys from a previously shared archive need rotation after migration.
+
+The receiver needs the cryptography package for the Android ECDSA challenge. The Python CLI and core tests also support a standard-library backend. The acoustic tests use NumPy and SciPy.
+
+## Android
+
+Use the manual GitHub Actions workflow after configuring the existing MYCORE_KEYSTORE_BASE64 secret and MYCORE_CERT_SHA256 variable. Keep the existing signer. The package is org.mycore.inspector, version code 6, version 0.1.5. This workflow produces a signed debug APK for testing and a separate probe artifact. No key is shipped here.
+
+Use a trusted private network, USB networking or a configured VPN. Enter the receiver pairing key in the app. Start the foreground service for automatic queue draining. Test a disposable file first. A queued status means delivery is pending. Verification confirms the receiver checked the full SHA-256 and saved the encrypted copy. On a rejected checksum, reselect the source. Reviewing failed commands shows a summary. Retry uses the original encrypted command, so enter a new command for a corrected PIN.
+
+## Test coverage
+
+```sh
+python -m pip install -r requirements.txt numpy scipy
+python -m unittest discover -s tests -v
+bash tests/live/check.sh
+```
+
+The last test uses Bash and JDK 17 or newer. It compiles the transfer methods from the app with a temporary queue adapter and software EC key, then runs separate local TCP processes. It checks exact bytes, lost final receipt recovery, interrupted resume and offline queue draining. No device, APK build or external service is used.
+
+## Deployment limits
+
+Validate Windows DPAPI, Android Keystore, SQLite migration, installation with the permanent certificate, background behavior and actual links on the target devices before private deployment. Keep only one receiver process per inbox. Key rotation recovery covers interrupted process writes. It does not protect against disk loss. The vault holds encrypted final files, but transient .part files are plaintext while receiving. Protect the inbox with OS permissions and disk encryption. Memory topics and content are encrypted. Metadata including IDs and domains remain visible.
+
+Device identity is bound per connection. Admission is based on possession of the pairing key. There is no administrator-managed device allowlist. The application still uses its existing custom encrypted frame format and has not had an independent security audit.

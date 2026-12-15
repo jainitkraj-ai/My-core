@@ -1,20 +1,89 @@
 #include <jni.h>
 #include <cstdio>
 #include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <string>
 #include <vector>
+
+static constexpr size_t NDM_V2_HEADER_SIZE = 74;
+static constexpr size_t NDM_MAX_CHUNK_SIZE = 65536;
+static constexpr size_t SHAKUNI_MAX_RAM_BYTES = 524288; // 512 KB ceiling
+
 static uint32_t crc(const std::vector<uint8_t>& b) {
  uint32_t c=0xffffffffu;
  for(auto x:b){c^=x;for(int i=0;i<8;i++)c=(c>>1)^(0xedb88320u & (0u-(c&1u)));}
  return ~c;
 }
+
+static void write_u32_le(uint8_t* dst, uint32_t v) {
+ dst[0] = static_cast<uint8_t>(v & 0xffu);
+ dst[1] = static_cast<uint8_t>((v >> 8) & 0xffu);
+ dst[2] = static_cast<uint8_t>((v >> 16) & 0xffu);
+ dst[3] = static_cast<uint8_t>((v >> 24) & 0xffu);
+}
+
+static void write_u64_le(uint8_t* dst, uint64_t v) {
+ for (int i = 0; i < 8; ++i) {
+  dst[i] = static_cast<uint8_t>((v >> (8 * i)) & 0xffu);
+ }
+}
+
+static uint64_t read_u64_le(const uint8_t* src) {
+ uint64_t v = 0;
+ for (int i = 0; i < 8; ++i) {
+  v |= (static_cast<uint64_t>(src[i]) << (8 * i));
+ }
+ return v;
+}
+
+static bool validateNdmPackingAndShakuni() {
+ std::vector<uint8_t> frame(NDM_V2_HEADER_SIZE + 4, 0);
+ frame[0] = 'M'; frame[1] = 'C'; frame[2] = 'N'; frame[3] = 'D';
+ frame[4] = 2;
+ frame[5] = 0x01;
+ write_u64_le(frame.data() + 22, 128ULL);
+ write_u64_le(frame.data() + 30, 4096ULL);
+ write_u32_le(frame.data() + 38, 4u);
+ if (frame.size() != 78 || read_u64_le(frame.data() + 22) != 128ULL || read_u64_le(frame.data() + 30) != 4096ULL) {
+  return false;
+ }
+ if (SHAKUNI_MAX_RAM_BYTES != 524288u || (8u * NDM_MAX_CHUNK_SIZE) != SHAKUNI_MAX_RAM_BYTES) {
+  return false;
+ }
+ return true;
+}
+
+static long currentProcessRssKb() {
+ std::ifstream status("/proc/self/status");
+ std::string line;
+ while (std::getline(status, line)) {
+  if (line.rfind("VmRSS:", 0) == 0) {
+   long kb = 0;
+   if (std::sscanf(line.c_str() + 6, "%ld", &kb) == 1) {
+    return kb;
+   }
+  }
+ }
+ return -1;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL Java_org_mycore_inspector_SignalCore_selfTest(JNIEnv*,jclass){
  const std::vector<uint8_t> known={'1','2','3','4','5','6','7','8','9'};
- return crc(known)==0xcbf43926u ? JNI_TRUE : JNI_FALSE;
+ bool crcOk = (crc(known) == 0xcbf43926u);
+ bool ndmOk = validateNdmPackingAndShakuni();
+ return (crcOk && ndmOk) ? JNI_TRUE : JNI_FALSE;
 }
+
+extern "C" JNIEXPORT jlong JNICALL Java_org_mycore_inspector_SignalCore_currentRssBytes(JNIEnv*, jclass) {
+ long kb = currentProcessRssKb();
+ return kb >= 0 ? static_cast<jlong>(kb) * 1024L : -1L;
+}
+
 extern "C" JNIEXPORT jbyteArray JNICALL Java_org_mycore_inspector_SignalCore_frame(JNIEnv* e,jclass,jbyteArray input){
  if(!input)return nullptr;
  auto n=e->GetArrayLength(input);
- if(n>65536)return nullptr;
+ if(n<0 || static_cast<size_t>(n)>NDM_MAX_CHUNK_SIZE)return nullptr;
  std::vector<uint8_t> b(8+n);
  b[0]='M';b[1]='C';b[2]=1;b[3]=0;
  for(int i=0;i<4;i++)b[4+i]=static_cast<uint8_t>(static_cast<uint32_t>(n)>>(24-8*i));
@@ -24,6 +93,39 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_org_mycore_inspector_SignalCore_fra
  auto out=e->NewByteArray(static_cast<jsize>(b.size()));
  if(out)e->SetByteArrayRegion(out,0,static_cast<jsize>(b.size()),reinterpret_cast<const jbyte*>(b.data()));
  return out;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL Java_org_mycore_inspector_SignalCore_packNdmV2(
+ JNIEnv* e, jclass, jbyte flags, jbyteArray msgId, jlong offset, jlong totalSize, jbyteArray authTag, jbyteArray ciphertext) {
+ if (!msgId || !authTag || !ciphertext) return nullptr;
+ jsize idLen = e->GetArrayLength(msgId);
+ jsize tagLen = e->GetArrayLength(authTag);
+ jsize payLen = e->GetArrayLength(ciphertext);
+ if (idLen < 16 || tagLen < 32 || payLen < 0 || static_cast<size_t>(payLen) > NDM_MAX_CHUNK_SIZE) {
+  return nullptr;
+ }
+ std::vector<uint8_t> frame(NDM_V2_HEADER_SIZE + static_cast<size_t>(payLen), 0);
+ frame[0] = 'M'; frame[1] = 'C'; frame[2] = 'N'; frame[3] = 'D';
+ frame[4] = 2; // version 2
+ frame[5] = static_cast<uint8_t>(flags);
+ e->GetByteArrayRegion(msgId, 0, 16, reinterpret_cast<jbyte*>(frame.data() + 6));
+ write_u64_le(frame.data() + 22, static_cast<uint64_t>(offset));
+ write_u64_le(frame.data() + 30, static_cast<uint64_t>(totalSize));
+ write_u32_le(frame.data() + 38, static_cast<uint32_t>(payLen));
+ e->GetByteArrayRegion(authTag, 0, 32, reinterpret_cast<jbyte*>(frame.data() + 42));
+ if (payLen > 0) {
+  e->GetByteArrayRegion(ciphertext, 0, payLen, reinterpret_cast<jbyte*>(frame.data() + NDM_V2_HEADER_SIZE));
+ }
+ if (e->ExceptionCheck()) return nullptr;
+ auto out = e->NewByteArray(static_cast<jsize>(frame.size()));
+ if (out) {
+  e->SetByteArrayRegion(out, 0, static_cast<jsize>(frame.size()), reinterpret_cast<const jbyte*>(frame.data()));
+ }
+ return out;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_mycore_inspector_SignalCore_shakuniMaxBufferBytes(JNIEnv*, jclass) {
+ return static_cast<jint>(SHAKUNI_MAX_RAM_BYTES);
 }
 
 #include <sys/socket.h>

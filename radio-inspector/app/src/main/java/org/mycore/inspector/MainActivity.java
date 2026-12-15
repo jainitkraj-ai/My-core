@@ -29,6 +29,33 @@ public class MainActivity extends Activity {
  kingPinInput=new EditText(this);kingPinInput.setSingleLine(true);kingPinInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);kingPinInput.setHint("King Mode PIN (blank = Public Mode)");l.addView(kingPinInput);
  EditText intentInput=new EditText(this);intentInput.setSingleLine(true);intentInput.setHint("RAVAN Brain memory note or recall query");l.addView(intentInput);
 
+ Button local=new Button(this);
+ local.setText("Test Termux on this phone (128 KiB)");
+ l.addView(local);
+ local.setOnClickListener(v->{
+  EditText secret=new EditText(this);
+  secret.setSingleLine(true);
+  secret.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+  secret.setHint("Termux ASTRA key");
+  new android.app.AlertDialog.Builder(this).setTitle("Local test only")
+   .setMessage("Ping 127.0.0.1:5050 and save 128 KiB of random data in the Termux inbox. Your normal key and queue stay separate.")
+   .setView(secret).setNegativeButton("Cancel",null)
+   .setPositiveButton("Test",(dialog,which)->{
+    String testKey=secret.getText().toString().trim();
+    secret.setText("");
+    local.setEnabled(false);
+    report.append("Testing Termux on 127.0.0.1:5050...\n");
+    new Thread(()->{
+     String result=MyCoreSyncService.testTermux(testKey,5050);
+     runOnUiThread(()->{if(!isDestroyed()){
+      local.setEnabled(true);
+      report.append(result+"\n");
+      new android.app.AlertDialog.Builder(this).setTitle("Termux result").setMessage(result).setPositiveButton("OK",null).show();
+     }});
+    }).start();
+   }).show();
+ });
+
  Button triModeBtn=new Button(this);triModeBtn.setText("Start Tri-Mode Service & Auto-Discover Link");l.addView(triModeBtn);
  Button brainPingBtn=new Button(this);brainPingBtn.setText("Ping RAVAN Brain (ASTRA Encrypted)");l.addView(brainPingBtn);
  Button storeMemBtn=new Button(this);storeMemBtn.setText("Store Note in RAVAN NeuralMemory");l.addView(storeMemBtn);

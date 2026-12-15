@@ -466,20 +466,26 @@ public class MyCoreSyncService extends Service {
             InputStream fileStream,
             long totalSize,
             int port) {
+        return stream(ctx, pairingKey, displayName, transferKey, fileStream, totalSize, port, false);
+    }
+
+    private static String stream(Context ctx, String pairingKey, String displayName, String transferKey,
+            InputStream fileStream, long totalSize, int port, boolean localTest) {
         if (pairingKey == null || pairingKey.trim().length() < 8) {
-            return "Security error: Enter the >=8-character ASTRA Pairing Key from your Windows Core first.";
+            return "Security error: Enter the >=8-character ASTRA Pairing Key from your receiver first.";
         }
         String effectiveTransferKey = (transferKey != null && !transferKey.isEmpty())
             ? transferKey
             : (displayName + "|" + totalSize);
 
-        AndroidDtnQueue idStore = new AndroidDtnQueue(ctx);
         byte[] msgId;
-        try {
-            // Issue 06: Persist transfer identity until verified completion
-            msgId = idStore.getOrCreateTransferMsgId(effectiveTransferKey);
-        } finally {
-            idStore.close();
+        if (localTest) {
+            msgId = new byte[16];
+            new SecureRandom().nextBytes(msgId);
+        } else {
+            AndroidDtnQueue idStore = new AndroidDtnQueue(ctx);
+            try { msgId = idStore.getOrCreateTransferMsgId(effectiveTransferKey); }
+            finally { idStore.close(); }
         }
         String msgIdHex = bytesToHex(msgId);
 
@@ -489,7 +495,9 @@ public class MyCoreSyncService extends Service {
             byte[] chunkBuf = new byte[PLAIN_CHUNK_CAP];
             boolean unknownLength = totalSize < 0L;
 
-            List<Endpoint> endpoints = probeCandidateEndpoints(port);
+            List<Endpoint> endpoints = localTest
+                ? java.util.Collections.singletonList(new Endpoint("127.0.0.1", port))
+                : probeCandidateEndpoints(port);
             if (endpoints.isEmpty()) {
                 return enqueueRemainingStream(
                     ctx, crypto, msgId, msgIdHex, fileDigest, null, 0L, null, fileStream, chunkBuf, 0L, totalSize, 0
@@ -511,7 +519,7 @@ public class MyCoreSyncService extends Service {
                     DataInputStream in = new DataInputStream(sock.getInputStream());
 
                     DeviceHandshake.authenticate(crypto, out, in);
-                    drainDtnQueue(ctx, crypto, out, in);
+                    if (!localTest) drainDtnQueue(ctx, crypto, out, in);
 
                     long resumeOffset = queryResumeOffset(crypto, out, in, msgId);
                     if (resumeOffset > offset && (unknownLength || resumeOffset < totalSize)) {
@@ -591,20 +599,24 @@ public class MyCoreSyncService extends Service {
                     out.write(verifyFrame);
                     out.flush();
                     if (!verified(crypto, in, msgId, finalTotalSize)) {
+                        if (localTest) return "Local checksum rejected.";
                         AndroidDtnQueue failed = new AndroidDtnQueue(ctx);
                         try { failed.finishVerification(-1, msgIdHex, finalTotalSize, false); }
                         finally { failed.close(); }
                         return "Integrity check rejected. Reselect the original file to resend.";
                     }
 
-                    AndroidDtnQueue doneQ = new AndroidDtnQueue(ctx);
-                    try {
-                        doneQ.clearTransferMsgId(effectiveTransferKey);
-                    } finally {
-                        doneQ.close();
+                    if (!localTest) {
+                        AndroidDtnQueue doneQ = new AndroidDtnQueue(ctx);
+                        try {
+                            doneQ.clearTransferMsgId(effectiveTransferKey);
+                        } finally {
+                            doneQ.close();
+                        }
                     }
                     return "Synced " + displayName + " (" + offset + " B in " + chunks + " chunks, sha256=" + shaHex.substring(0, 12) + "...) -> " + ep;
                 } catch (Exception routeErr) {
+                    if (localTest) return "Local file test failed: " + routeErr.getClass().getSimpleName();
                     if (pendingVerify != null) {
                         AndroidDtnQueue retry = new AndroidDtnQueue(ctx);
                         try { retry.enqueue(msgIdHex, verifySize + 1, verifySize, pendingVerify); }
@@ -716,8 +728,12 @@ public class MyCoreSyncService extends Service {
 
     public static String sendRavanBrainCommand(
             Context ctx, String pairingKey, String jsonIntent, int port) {
+        return command(ctx, pairingKey, jsonIntent, port, false);
+    }
+
+    private static String command(Context ctx, String pairingKey, String jsonIntent, int port, boolean localTest) {
         if (pairingKey == null || pairingKey.trim().length() < 8) {
-            return "Security error: Enter the >=8-character ASTRA Pairing Key from your Windows Core first.";
+            return "Security error: Enter the >=8-character ASTRA Pairing Key from your receiver first.";
         }
         try {
             AstraCrypto crypto = AstraCrypto.fromPreSharedPassphrase(pairingKey, "windows-ravan-core");
@@ -728,7 +744,9 @@ public class MyCoreSyncService extends Service {
             if (plainBytes.length > PLAIN_CHUNK_CAP) return "Command too large. Shorten the note.";
             byte[] frame = buildEncryptedFrame(crypto, FLAG_CMD, msgId, 0, plainBytes.length, plainBytes);
 
-            List<Endpoint> endpoints = probeCandidateEndpoints(port);
+            List<Endpoint> endpoints = localTest
+                ? java.util.Collections.singletonList(new Endpoint("127.0.0.1", port))
+                : probeCandidateEndpoints(port);
             for (Endpoint ep : endpoints) {
                 try (Socket sock = new Socket()) {
                     sock.connect(new InetSocketAddress(ep.host, ep.port), 2000);
@@ -737,7 +755,7 @@ public class MyCoreSyncService extends Service {
                     DataInputStream in = new DataInputStream(sock.getInputStream());
 
                     DeviceHandshake.authenticate(crypto, out, in);
-                    drainDtnQueue(ctx, crypto, out, in);
+                    if (!localTest) drainDtnQueue(ctx, crypto, out, in);
 
                     out.write(frame);
                     out.flush();
@@ -745,6 +763,7 @@ public class MyCoreSyncService extends Service {
                     byte[] respPlain = readAndVerifyCommandResponse(crypto, in, msgId);
                     return "RAVAN Brain (" + ep + "): " + new String(respPlain, StandardCharsets.UTF_8);
                 } catch (Exception ignored) {
+                    if (localTest) return "Local ping failed. Check the receiver and key. " + ignored.getClass().getSimpleName();
                 }
             }
 
@@ -756,6 +775,15 @@ public class MyCoreSyncService extends Service {
         } catch (Exception e) {
             return "MyCore sync error: " + e.getMessage();
         }
+    }
+
+    static String testTermux(String key, int port) {
+        String ping = command(null, key, "{\"action\":\"ping\"}", port, true);
+        if (!ping.startsWith("RAVAN Brain (") || !ping.replace(" ", "").contains("\"status\":\"ok\"")) return ping;
+        byte[] sample = new byte[131072];
+        new SecureRandom().nextBytes(sample);
+        return "Local ping OK. " + stream(null, key, "termux-test.bin", null,
+                new java.io.ByteArrayInputStream(sample), sample.length, port, true);
     }
 
     private static String bytesToHex(byte[] bytes) {

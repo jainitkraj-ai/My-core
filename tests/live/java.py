@@ -19,12 +19,12 @@ class DeviceSigner {
 }
 public class MyCoreSyncService {
 """
-t+=block('    public static final byte FLAG_DATA','    private WifiManager')+block('    public static byte[] packNdmFrameJavaFallback','    private static int drainDtnQueue')+block('    public static String sendStreamedFile','    public static String sendRavanBrainCommand')+block('    private static String bytesToHex','    @Override')
+t+=block('    public static final byte FLAG_DATA','    private WifiManager')+block('    public static byte[] packNdmFrameJavaFallback','    private static int drainDtnQueue')+block('    public static String sendStreamedFile','    @Override')
 t+="""
 static class Context{}
 static byte[] retry;
 static class AndroidDtnQueue {
- AndroidDtnQueue(Context ctx){}
+ AndroidDtnQueue(Context ctx){if(ctx==null)throw new AssertionError("local test touched queue");}
  byte[] getOrCreateTransferMsgId(String k){return new byte[16];}
  void clearTransferMsgId(String k){}
  void finishVerification(long id,String k,long n,boolean ok){throw new AssertionError();}
@@ -51,6 +51,10 @@ static void drainDtnQueue(Object...args){}
 public static void main(String[] args)throws Exception{
  String key=System.getenv("MYCORE_PAIRING_KEY");
  int port=Integer.parseInt(args[0]);
+ if(!testTermux("incorrect-"+key,port).startsWith("Local ping failed"))throw new AssertionError("wrong key accepted");
+ String local=testTermux(key,port);
+ System.out.println(local);
+ if(!local.startsWith("Local ping OK. Synced termux-test.bin"))throw new AssertionError(local);
  for(int i=0;i<2;i++){
   drop=i==0;
   String result=sendStreamedFile(new Context(),key,"java.bin",new FileInputStream("java.bin"),262144,port);

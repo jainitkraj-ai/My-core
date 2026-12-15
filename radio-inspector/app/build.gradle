@@ -1,5 +1,9 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'org.mycore.inspector'; compileSdk 35; defaultConfig { applicationId 'org.mycore.inspector'; minSdk 26; targetSdk 35; versionCode 6; versionName '0.1.5' } }
+def updateCode = (System.getenv('MYCORE_VERSION_CODE') ?: '6').toInteger()
+if (System.getenv('GITHUB_ACTIONS') == 'true' && (!System.getenv('MYCORE_SIGNING_FILE') || !System.getenv('MYCORE_VERSION_CODE'))) {
+    throw new GradleException('MyCore CI requires the persistent signing key and update version.')
+}
+android { namespace 'org.mycore.inspector'; compileSdk 35; defaultConfig { applicationId 'org.mycore.inspector'; minSdk 26; targetSdk 35; versionCode updateCode; versionName '0.1.5' } }
 
 def brandRes = layout.buildDirectory.dir('generated/mycoreBrand/res')
 android.sourceSets.main.res.srcDir(brandRes)

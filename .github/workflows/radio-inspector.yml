@@ -6,6 +6,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set Android update version from main history
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main || { echo "::error::Build updates from main"; exit 1; }
+          baseline=aa0ffb69d1b77c1946d7366700946fa9dd8b1a8f
+          git merge-base --is-ancestor "$baseline" HEAD
+          # The first commit after the v12 import is version 6. Rebuilds keep the same code.
+          code=$((5 + $(git rev-list --count "$baseline..HEAD")))
+          (( code >= 6 && code <= 2100000000 ))
+          echo "MYCORE_VERSION_CODE=$code" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -55,6 +68,18 @@ jobs:
           test -n "$actual" || { echo "::error::APK certificate fingerprint could not be parsed"; exit 1; }
           expected=$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr 'A-F' 'a-f')
           test -n "$actual" && test "$actual" = "$expected" || { echo "::error::Signing certificate mismatch: actual=$actual expected=$expected"; exit 1; }
+      - name: Verify final APK application ID and version code
+        shell: bash
+        run: |
+          set -euo pipefail
+          aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          test -x "$aapt"
+          "$aapt" dump badging radio-inspector/app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/mycore-badging.txt"
+          grep -Fq "package: name='org.mycore.inspector' versionCode='$MYCORE_VERSION_CODE' " "$RUNNER_TEMP/mycore-badging.txt" || {
+            echo "::error::Unexpected APK application ID or version code"
+            exit 1
+          }
+          echo "Verified org.mycore.inspector, version code $MYCORE_VERSION_CODE and configured signing certificate." >> "$GITHUB_STEP_SUMMARY"
       - name: Verify original artwork and APK
         run: |
           cmp IMG_20261128_103135.png radio-inspector/app/build/generated/mycoreBrand/res/drawable-nodpi/mycore_logo.png

@@ -17,7 +17,7 @@ The receiver needs the cryptography package for the Android ECDSA challenge. The
 
 ## Android
 
-Use the manual GitHub Actions workflow after configuring the existing MYCORE_KEYSTORE_BASE64 secret and MYCORE_CERT_SHA256 variable. Keep the existing signer. The package is org.mycore.inspector, version code 6, version 0.1.5. This workflow produces a signed debug APK for testing and a separate probe artifact. No key is shipped here.
+Use the manual GitHub Actions workflow after configuring the existing MYCORE_KEYSTORE_BASE64 secret and MYCORE_CERT_SHA256 variable. Keep the existing signer. The package is org.mycore.inspector, V12 baseline version code 6, version 0.1.5. This workflow produces a signed debug APK for testing and a separate probe artifact. No key is shipped here.
 
 Use a trusted private network, USB networking or a configured VPN. Enter the receiver pairing key in the app. Start the foreground service for automatic queue draining. Test a disposable file first. A queued status means delivery is pending. Verification confirms the receiver checked the full SHA-256 and saved the encrypted copy. On a rejected checksum, reselect the source. Reviewing failed commands shows a summary. Retry uses the original encrypted command, so enter a new command for a corrected PIN.
 
@@ -36,3 +36,9 @@ The last test uses Bash and JDK 17 or newer. It compiles the transfer methods fr
 Validate Windows DPAPI, Android Keystore, SQLite migration, installation with the permanent certificate, background behavior and actual links on the target devices before private deployment. Keep only one receiver process per inbox. Key rotation recovery covers interrupted process writes. It does not protect against disk loss. The vault holds encrypted final files, but transient .part files are plaintext while receiving. Protect the inbox with OS permissions and disk encryption. Memory topics and content are encrypted. Metadata including IDs and domains remain visible.
 
 Device identity is bound per connection. Admission is based on possession of the pairing key. There is no administrator-managed device allowlist. The application still uses its existing custom encrypted frame format and has not had an independent security audit.
+
+## In-place Android updates
+
+Build from main using the manual workflow. Each later commit on the same history increases the CI version code. Rebuilding a commit keeps its code. Preserve main history and the V12 import commit. A local debug APK can use a different certificate, so use the verified workflow APK for device updates.
+
+Keep the original keystore securely backed up outside GitHub. The Actions secret MYCORE_KEYSTORE_BASE64 holds the signing keystore. The Actions variable MYCORE_CERT_SHA256 holds its certificate fingerprint. Leave both unchanged. The workflow checks the keystore, the built APK signature, the final package and the version code before publishing the APK. An update also needs compatible migrations for any changes to stored data.

@@ -11,7 +11,7 @@ final class DeviceSigner {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
         if (store.containsAlias(ALIAS)) {
-            return new KeyPair(store.getCertificate(ALIAS).getPublic(),
+            return new KeyPair(store.getCertificate(ALIAS).getPublicKey(),
                     (PrivateKey) store.getKey(ALIAS, null));
         }
         KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", "AndroidKeyStore");

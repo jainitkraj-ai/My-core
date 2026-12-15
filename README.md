@@ -17,7 +17,7 @@ The receiver needs the cryptography package for the Android ECDSA challenge. The
 
 ## Android
 
-Use the manual GitHub Actions workflow after configuring the existing MYCORE_KEYSTORE_BASE64 secret and MYCORE_CERT_SHA256 variable. Keep the existing signer. The package is org.mycore.inspector, V12 baseline version code 6, version 0.1.5. This workflow produces a signed debug APK for testing and a separate probe artifact. No key is shipped here.
+Use the manual GitHub Actions workflow after configuring the four MyCore secrets and fingerprint variable described below. Keep the existing signer. The package is org.mycore.inspector, V12 baseline version code 6, version 0.1.5. This workflow produces a signed debug APK for testing and a separate probe artifact. No key is shipped here.
 
 Use a trusted private network, USB networking or a configured VPN. Enter the receiver pairing key in the app. Start the foreground service for automatic queue draining. Test a disposable file first. A queued status means delivery is pending. Verification confirms the receiver checked the full SHA-256 and saved the encrypted copy. On a rejected checksum, reselect the source. Reviewing failed commands shows a summary. Retry uses the original encrypted command, so enter a new command for a corrected PIN.
 
@@ -42,3 +42,13 @@ Device identity is bound per connection. Admission is based on possession of the
 Build from main using the manual workflow. Each later commit on the same history increases the CI version code. Rebuilding a commit keeps its code. Preserve main history and the V12 import commit. A local debug APK can use a different certificate, so use the verified workflow APK for device updates.
 
 Keep the original keystore securely backed up outside GitHub. The Actions secret MYCORE_KEYSTORE_BASE64 holds the signing keystore. The Actions variable MYCORE_CERT_SHA256 holds its certificate fingerprint. Leave both unchanged. The workflow checks the keystore, the built APK signature, the final package and the version code before publishing the APK. An update also needs compatible migrations for any changes to stored data.
+
+## One-time signing setup
+
+Under Settings → Secrets and variables → Actions, keep MYCORE_KEYSTORE_BASE64 as a repository secret and MYCORE_CERT_SHA256 as a repository variable. Add these repository secrets using the credentials that already open that same keystore.
+
+- MYCORE_SIGNING_STORE_PASSWORD unlocks the keystore.
+- MYCORE_SIGNING_KEY_ALIAS selects the signing entry.
+- MYCORE_SIGNING_KEY_PASSWORD unlocks its private key.
+
+Changing the secret text alone cannot change the keystore password. Keep a separate secure backup of the keystore and its credentials. Never commit them. Use only the manual workflow on trusted main commits. If certificate verification fails, recover the original signing configuration before distributing an APK.

@@ -1,6 +1,8 @@
 name: MyCore Signal Engine APK
 on:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -42,20 +44,32 @@ jobs:
         run: |
           sdkmanager --install 'platforms;android-35' 'ndk;27.0.12077973' 'cmake;3.22.1'
       - name: Restore persistent signing key
+        shell: bash
         env:
+          MYCORE_SIGNING_STORE_PASSWORD: ${{ secrets.MYCORE_SIGNING_STORE_PASSWORD }}
+          MYCORE_SIGNING_KEY_ALIAS: ${{ secrets.MYCORE_SIGNING_KEY_ALIAS }}
+          MYCORE_SIGNING_KEY_PASSWORD: ${{ secrets.MYCORE_SIGNING_KEY_PASSWORD }}
           MYCORE_KEYSTORE: ${{ secrets.MYCORE_KEYSTORE_BASE64 }}
           EXPECTED_CERT: ${{ vars.MYCORE_CERT_SHA256 }}
         run: |
-          set -eu
+          set -euo pipefail
+          for setting in MYCORE_SIGNING_STORE_PASSWORD MYCORE_SIGNING_KEY_ALIAS MYCORE_SIGNING_KEY_PASSWORD; do
+            test -n "${!setting}" || { echo "::error::Missing repository secret $setting"; exit 1; }
+          done
           test -n "$MYCORE_KEYSTORE" || { echo "::error::Configure MYCORE_KEYSTORE_BASE64 first"; exit 1; }
           test -n "$EXPECTED_CERT" || { echo "::error::Configure MYCORE_CERT_SHA256 first"; exit 1; }
           umask 077
           printf '%s' "$MYCORE_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/mycore.keystore"
-          actual=$(keytool -exportcert -keystore "$RUNNER_TEMP/mycore.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d " " -f 1)
+          actual=$(keytool -exportcert -keystore "$RUNNER_TEMP/mycore.keystore" -storepass:env MYCORE_SIGNING_STORE_PASSWORD -alias "$MYCORE_SIGNING_KEY_ALIAS" | sha256sum | cut -d " " -f 1)
           expected=$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr 'A-F' 'a-f')
           test "$actual" = "$expected" || { echo "::error::Restored key fingerprint $actual differs from configured certificate"; exit 1; }
           echo "MYCORE_SIGNING_FILE=$RUNNER_TEMP/mycore.keystore" >> "$GITHUB_ENV"
-      - run: gradle -p radio-inspector :app:assembleDebug
+      - name: Assemble with the existing MyCore signer
+        env:
+          MYCORE_SIGNING_STORE_PASSWORD: ${{ secrets.MYCORE_SIGNING_STORE_PASSWORD }}
+          MYCORE_SIGNING_KEY_ALIAS: ${{ secrets.MYCORE_SIGNING_KEY_ALIAS }}
+          MYCORE_SIGNING_KEY_PASSWORD: ${{ secrets.MYCORE_SIGNING_KEY_PASSWORD }}
+        run: gradle --no-daemon --no-configuration-cache -p radio-inspector :app:assembleDebug
       - name: Verify persistent APK signing certificate
         env:
           EXPECTED_CERT: ${{ vars.MYCORE_CERT_SHA256 }}

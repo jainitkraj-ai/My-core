@@ -16,11 +16,18 @@ tasks.named('preBuild').configure { dependsOn('prepareMyCoreBrand') }
 
 android { ndkVersion '27.0.12077973'; defaultConfig { ndk { abiFilters 'arm64-v8a' } }; externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } } }
 
-// CI must use the restored persistent key, not an auto-generated debug key.
+// Require the complete existing signing identity whenever a keystore is supplied.
 if (System.getenv('MYCORE_SIGNING_FILE')) {
-    android.signingConfigs.debug.storeFile = file(System.getenv('MYCORE_SIGNING_FILE'))
-    android.signingConfigs.debug.storePassword = 'android'
-    android.signingConfigs.debug.keyAlias = 'androiddebugkey'
-    android.signingConfigs.debug.keyPassword = 'android'
+    def requiredSetting = { String name ->
+        def value = System.getenv(name)
+        if (!value) throw new GradleException("Missing signing setting: ${name}")
+        return value
+    }
+    def ownerFile = file(System.getenv('MYCORE_SIGNING_FILE'))
+    if (!ownerFile.isFile()) throw new GradleException('Missing MyCore keystore')
+    android.signingConfigs.debug.storeFile = ownerFile
+    android.signingConfigs.debug.storePassword = requiredSetting('MYCORE_SIGNING_STORE_PASSWORD')
+    android.signingConfigs.debug.keyAlias = requiredSetting('MYCORE_SIGNING_KEY_ALIAS')
+    android.signingConfigs.debug.keyPassword = requiredSetting('MYCORE_SIGNING_KEY_PASSWORD')
     android.buildTypes.debug.signingConfig = android.signingConfigs.debug
 }

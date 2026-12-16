@@ -1,1 +1,1 @@
-qrcode==8.2
+# Local Play uses only Python 3.10+ standard library modules.

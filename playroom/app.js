@@ -1,8 +1,12 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const invite = location.hash.slice(1);
-const storage = 'mycore-play-' + invite;
-let key = sessionStorage.getItem(storage), admin, room, busy=false, poll;
+const storage = 'mycore-session-v2';
+let {key,match}=JSON.parse(sessionStorage.getItem(storage)||'{}');
+let room, busy=false, poll, found;
+function clearSearch() {
+  found=null;
+  $('found').hidden=true;
+}
 function page(id) {
   for (const name of ['entry','waiting','lobby']) $(name).hidden = id!==name;
 }
@@ -15,10 +19,11 @@ function draw(r) {
   if (r.waiting) { page('waiting'); return; }
   page('lobby');
   const members=r.players.filter(p=>!p.waiting);
-  const ready=members.length===4 && members.every(p=>p.online && p.ready);
+  const ready=members.length>=4 && members.length%4===0 && members.every(p=>p.online && p.ready);
   const me=members.find(p=>p.id===r.me);
   $('phase').textContent=r.started?'SESSION ACTIVE':'LOCAL LOBBY';
-  $('count').textContent=members.length+' / 4 players';
+  $('roomID').textContent='Match ID · '+r.match;
+  $('count').textContent=members.length+' / '+r.capacity+' players';
   if (JSON.stringify(room?.players)!==JSON.stringify(r.players)) {
     $('players').replaceChildren();
     for (const p of r.players) {
@@ -42,14 +47,8 @@ function draw(r) {
   $('start').hidden=!r.host;
   $('start').disabled=!r.started && !ready;
   $('start').textContent=r.started?'Back to lobby':'Start session';
-  $('hint').textContent=r.started?'Room locked. Local chat is active.':ready?'All ready. The host can start.':'Four connected players must be ready to start.';
-  $('invites').hidden=!r.host || r.started;
-  if (r.host && room?.invite!==r.invite) {
-    $('link').value='http://'+admin.lan+'/#'+r.invite;
-    $('qr').src='/qr?'+Date.now();
-    $('invites').open=members.length===1;
-    $('exit').textContent='Close room';
-  }
+  $('hint').textContent=r.started?'Room locked. Local chat is active.':ready?'All ready. The host can start.':'Start with 4, 8, 12, 16 or 20 ready players, up to your room limit.';
+  $('exit').textContent=r.host?'Close room':'Leave room';
   $('channel').textContent=r.radius===null?'ROOM CHAT':'NEARBY CHAT';
   if (JSON.stringify(r.messages)!==JSON.stringify(room?.messages)) {
     const box=$('chat');
@@ -63,7 +62,7 @@ function draw(r) {
     }
     box.scrollTop=box.scrollHeight;
   }
-  if(r.started && !room?.started) window.dispatchEvent(new CustomEvent('mycore:start',{detail:{me:r.me,players:members}}));
+  if(r.started && !room?.started) window.dispatchEvent(new CustomEvent('mycore:start',{detail:{match:r.match,me:r.me,players:members}}));
 }
 async function call(action, args={}) {
   if (busy) {
@@ -73,20 +72,27 @@ async function call(action, args={}) {
   clearTimeout(poll); busy=true;
   try {
     const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({key,action,...args}),signal:AbortSignal.timeout(5000)});
+      body:JSON.stringify({key,match,action,...args}),signal:AbortSignal.timeout(5000)});
     const r=await response.json();
     if(response.status===403 || r.left) {
-      sessionStorage.removeItem(storage); key=null; room=null;
-      page('entry'); $('login').hidden=true;
-      $('title').textContent=r.error || 'You left the room';
-      $('intro').textContent='Ask the host for a fresh invite.';
-      $('net').textContent='Disconnected';
-      $('alert').textContent='';
+      sessionStorage.removeItem(storage); key=null; match=null; room=null;
+      page('entry'); clearSearch();
+      $('text').value='';
+      $('net').textContent='Local Play';
+      $('alert').textContent=r.error||'';
       return;
     }
     if (!response.ok) { $('alert').textContent=r.error; return; }
     if(action!=='state' || $('net').textContent==='Reconnecting') $('alert').textContent='';
-    key=r.key; sessionStorage.setItem(storage,key);
+    if(action==='search'){
+      if(r.match!==$('code').value)return;
+      found=r.match;
+      $('found').hidden=false;
+      $('preview').textContent=r.name+' · '+r.count+' / '+r.capacity+' players'+(r.locked?' · Closed':'');
+      $('join').disabled=r.locked;
+      return;
+    }
+    key=r.key; match=r.match; sessionStorage.setItem(storage,JSON.stringify({key,match}));
     $('net').textContent='Connected';
     if(action==='chat' && $('text').value===args.text) $('text').value='';
     draw(r); room=r;
@@ -98,27 +104,24 @@ async function call(action, args={}) {
     if(key) poll=setTimeout(()=>call('state'),1100);
   }
 }
-$('login').onsubmit=e=>{
+function enter(action) {
+  const name=$('name').value.trim();
+  if(!name){$('name').focus();$('alert').textContent='Enter your player name.';return;}
+  if(!busy && !key) call(action,{name,capacity:Number($('limit').value),match:found});
+}
+$('search').onsubmit=e=>{
   e.preventDefault();
-  call(admin?'create':'join',{name:$('name').value,invite,key:admin?.key});
+  clearSearch();
+  if(!busy)call('search',{match:$('code').value});
 };
+$('code').oninput=clearSearch;
+$('create').onclick=()=>enter('create');
+$('join').onclick=()=>{if(found)enter('join');};
 $('send').onsubmit=e=>{e.preventDefault();call('chat',{text:$('text').value});};
 $('ready').onclick=()=>call('ready',{ready:!room.players.find(p=>p.id===room.me).ready});
 $('start').onclick=()=>call(room.started?'reset':'start');
-$('rotate').onclick=()=>call('rotate');
-$('link').onclick=()=>$('link').select();
 for(const el of document.querySelectorAll('.leave')) el.onclick=()=>{
   if(!room?.host || confirm('End the room for everyone?')) call('leave');
 };
-(async()=>{
-  page('entry');
-  if(!invite && location.hostname==='127.0.0.1'){
-    admin=await (await fetch('/host')).json();
-    $('title').textContent='Host a room';
-    $('join').textContent='Create room';
-    $('intro').textContent='Invite three friends to this local session.';
-    if(key && key!==admin.key)key=null;
-  }
-  $('login').hidden=!(invite || admin);
-  if(key)call('state');
-})();
+page('entry');
+if(key)call('state');

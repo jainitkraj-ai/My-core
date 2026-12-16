@@ -4,7 +4,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 import argparse
-import io
 import json
 import math
 import secrets
@@ -30,12 +29,15 @@ def clean(s, limit):
     return s
 
 
+SIZES = (4,8,12,16,20)
+
+
 class Room:
     def __init__(self, clock=time.monotonic):
         self.now = clock
         self.lock = threading.RLock()
         self.owner = token()
-        self.invite = token()
+        self.capacity = 8
         self.players = {}
         self.history = deque(maxlen=80)
         self.sequence = 0
@@ -71,33 +73,35 @@ class Room:
     def active(self, p):
         return self.now() - p['seen'] < 8
 
-    def call(self, data, local=False):
+    def call(self, data):
         with self.lock:
-            return self._call(data, local)
+            return self._call(data)
 
-    def _call(self, d, local):
+    def _call(self, d):
         if self.closed:
             raise PermissionError('Room closed')
         for k,p in list(self.players.items()):
             if k != self.owner and self.now()-p['seen'] >= 90:
                 del self.players[k]
         action = d.get('action')
-        key = d.get('key','')
+        key = d.get('key') or ''
         if not isinstance(key,str):
             raise ValueError('Bad session')
         if action == 'join':
-            if d.get('invite') != self.invite or self.owner not in self.players:
-                raise PermissionError('Scan the current room QR')
-            if self.started or len(self.players)>=12:
-                raise ValueError('Room locked or waiting list full')
+            if self.started or sum(p['admitted'] for p in self.players.values())>=self.capacity:
+                raise ValueError('Room full or locked')
+            if len(self.players)>=self.capacity+12:
+                raise ValueError('Waiting list full')
             name = clean(d.get('name'),18)
             if any(name.casefold()==p['name'].casefold() for p in self.players.values()):
                 raise ValueError('Choose another name')
             key = token()
             self.players[key] = self.player(name,False)
-        if key == self.owner and not local:
-            raise PermissionError('Host controls require localhost')
         if action == 'create' and key == self.owner and not self.players:
+            cap=d.get('capacity',8)
+            if type(cap) is not int or cap not in SIZES:
+                raise ValueError('Choose a supported player limit')
+            self.capacity=cap
             self.players[key] = self.player(clean(d.get('name'),18),True)
         if key not in self.players:
             raise PermissionError('Session ended. Join again.')
@@ -114,17 +118,15 @@ class Room:
         if not me['admitted']:
             return dict(key=key, waiting=True)
         members = [p for p in self.players.values() if p['admitted']]
-        if action in ('approve','remove','start','reset','rotate'):
+        if action in ('approve','remove','start','reset'):
             if not owner:
                 raise ValueError('Host only')
-            if action == 'rotate':
-                self.invite = token()
+            if action == 'start':
+                if self.started or len(members) not in SIZES or not all(p['ready'] and self.active(p) for p in members):
+                    raise ValueError('All players must be ready in groups of four')
                 for k,p in list(self.players.items()):
                     if not p['admitted']:
                         del self.players[k]
-            elif action == 'start':
-                if self.started or len(members)!=4 or not all(p['ready'] and self.active(p) for p in members):
-                    raise ValueError('Four connected players must be ready')
                 self.started = True
             elif action == 'reset':
                 self.started = False
@@ -138,7 +140,7 @@ class Room:
                     raise ValueError('Player unavailable')
                 if action == 'remove':
                     del self.players[target]
-                elif self.started or len(members)>=4:
+                elif self.started or len(members)>=self.capacity:
                     raise ValueError('Room full or locked')
                 else:
                     self.players[target]['admitted']=True
@@ -158,8 +160,52 @@ class Room:
                        host=k==self.owner,waiting=not p['admitted'])
                   for k,p in self.players.items() if owner or p['admitted']]
         return dict(key=key, me=me['id'], host=owner, started=self.started, players=roster,
-                    invite=self.invite if owner else None, radius=self.radius,
+                    capacity=self.capacity, radius=self.radius,
                     messages=[m for audience,m in self.history if me['id'] in audience])
+
+
+class Directory:
+    """One LAN service, many isolated rooms. Only the creator gets the owner key."""
+    def __init__(self, clock=time.monotonic):
+        self.now=clock
+        self.rooms={}
+        self.lock=threading.Lock()
+
+    def call(self, data):
+        with self.lock:
+            for mid,room in list(self.rooms.items()):
+                if room.closed or self.now()-room.players[room.owner]['seen']>=300:
+                    del self.rooms[mid]
+            action=data.get('action')
+            if action=='create':
+                if len(self.rooms)>=32:
+                    raise ValueError('Room limit reached')
+                mid=str(100000+secrets.randbelow(900000))
+                while mid in self.rooms:
+                    mid=str(100000+secrets.randbelow(900000))
+                room=Room(self.now)
+                result=room.call(dict(data,key=room.owner))
+                self.rooms[mid]=room
+                return dict(result,match=mid)
+            mid=data.get('match')
+            if not isinstance(mid,str) or mid not in self.rooms:
+                if action in ('search','join'):
+                    raise ValueError('Match not found. Check the ID and room server.')
+                raise PermissionError('Room closed or expired')
+            room=self.rooms[mid]
+            if action=='search':
+                with room.lock:
+                    host=room.players[room.owner]
+                    count=sum(p['admitted'] and (k==room.owner or self.now()-p['seen']<90)
+                              for k,p in room.players.items())
+                    return dict(match=mid,name=host['name'],count=count,capacity=room.capacity,
+                                locked=room.started or count>=room.capacity)
+            if action=='join' and data.get('key'):
+                raise ValueError('Leave the current room first')
+            result=room.call(data)
+            if room.closed:
+                del self.rooms[mid]
+            return dict(result,match=mid)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -193,10 +239,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return self.reply(403,{})
-        if self.path=='/host' and self.local():
-            return self.reply(200,dict(key=self.server.room.owner,lan=self.server.lan))
-        if self.path.startswith('/qr?') and self.local():
-            return self.reply(200,self.server.qr(),'image/svg+xml')
         if self.path in ('/','/app.js','/style.css'):
             name, mime = {'/':('index.html','text/html; charset=utf-8'),
                           '/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}[self.path]
@@ -214,7 +256,7 @@ class Handler(BaseHTTPRequestHandler):
             data=json.loads(self.rfile.read(length))
             if not isinstance(data,dict):
                 raise ValueError('Invalid request')
-            self.reply(200,self.server.room.call(data,self.local()))
+            self.reply(200,self.server.directory.call(data))
         except PermissionError as e:
             self.reply(403,dict(error=str(e)))
         except (ValueError,RecursionError) as e:
@@ -231,18 +273,7 @@ class Server(ThreadingHTTPServer):
         super().__init__((ip,port),Handler)
         self.admin=f'{LOCAL}:{self.server_port}'
         self.lan=f'{ip}:{self.server_port}'
-        self.room=Room()
-        self.cache=(None,None)
-
-    def qr(self):
-        import qrcode
-        from qrcode.image.svg import SvgPathImage
-        invite=self.room.invite
-        if self.cache[0]!=invite:
-            out=io.BytesIO()
-            qrcode.make(f'http://{self.lan}/#{invite}',image_factory=SvgPathImage).save(out)
-            self.cache=(invite,out.getvalue())
-        return self.cache[1]
+        self.directory=Directory()
 
 
 def guess():
@@ -268,12 +299,11 @@ if __name__=='__main__':
         guest=None
         if ip!=LOCAL:
             guest=Server(ip,server.server_port)
-            guest.room=server.room
+            guest.directory=server.directory
             server.lan=guest.lan
             threading.Thread(target=guest.serve_forever,daemon=True).start()
-        server.qr()
         print('Host opens http://'+server.admin,flush=True)
-        print('Invite address',server.lan,'(check this matches your Wi-Fi IP)',flush=True)
+        print('Players open http://'+server.lan,'(check this matches your Wi-Fi IP)',flush=True)
         if server.admin==server.lan:
             print('Same-device only. For LAN use --lan HOST_WIFI_IP',flush=True)
         try:

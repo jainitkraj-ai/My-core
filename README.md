@@ -4,7 +4,7 @@ MyCore transfers files and memory commands over a reachable TCP connection. Use 
 
 ## Local Play for browsers
 
-[Host a four-player room](playroom/README.md) with QR invitations, host approval, ready checks and chat on trusted Wi-Fi. This optional Termux or laptop module runs separately from file sync. It uses local HTTP and requires no APK update.
+[Host or find a room](playroom/README.md) by six-digit match ID on a shared local server. Choose a limit from 4 to 20 in groups of four, approve players, chat and ready up on trusted Wi-Fi. This optional Termux or laptop module runs separately from file sync. It uses local HTTP and requires no APK update.
 
 ## Windows receiver
 

@@ -7,24 +7,29 @@
 <main>
 <p id="alert" role="alert"></p>
 <section hidden id="entry">
-<small>LOCAL PLAY &nbsp; / &nbsp; 04</small>
-<h1 id="title">Join a room</h1>
-<p id="intro">Scan the host's QR code on the same Wi-Fi network.</p>
-<form id="login" hidden><label for="name">Player name</label>
-<input id="name" maxlength="18" autocomplete="nickname" required placeholder="Your nickname">
-<button id="join">Join room</button></form>
+<small>LOCAL PLAY</small>
+<h1>Find your match</h1>
+<label for="name">Player name</label>
+<input id="name" maxlength="18" autocomplete="nickname" placeholder="Your nickname">
+<form id="search">
+<label for="code">Match ID</label>
+<div class="row"><input id="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 digits">
+<button id="find">Search</button></div>
+</form>
+<div id="found" hidden><p id="preview"></p><button id="join">Request to join</button></div>
+<hr>
+<h2>Host a match</h2>
+<label for="limit">Player limit</label>
+<div class="row"><select id="limit"><option>4</option><option selected>8</option><option>12</option><option>16</option><option>20</option></select>
+<button id="create">Create room</button></div>
 </section>
 <section hidden id="waiting"><small>JOIN REQUEST SENT</small><h1>Waiting for the host</h1>
 <p>Keep this page open while they approve your request.</p><button class="leave">Cancel request</button></section>
 <div id="lobby" hidden>
 <section class="hero"><small id="phase">LOCAL LOBBY</small>
-<h1 id="count"></h1><div id="players"></div>
+<div id="roomID"></div><h1 id="count"></h1><div id="players"></div>
 <div class="row"><button id="ready"></button><button hidden id="start">Start session</button></div>
 <p id="hint"></p></section>
-<details hidden id="invites"><summary>Invite players</summary>
-<img id="qr" alt="Scan to join" width="205" height="205">
-<p>Use your phone camera on the same Wi-Fi. Share this link only with your players.</p>
-<input id="link" readonly aria-label="Room invite"><button class="secondary" id="rotate">Replace invite</button></details>
 <section><small id="channel">ROOM CHAT</small>
 <div id="chat" role="log" aria-live="polite"></div>
 <form id="send" class="row"><input id="text" required maxlength="240" autocomplete="off" placeholder="Message" aria-label="Message"><button>Send</button></form>

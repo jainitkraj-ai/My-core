@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyCore • Local Play</title><link rel="stylesheet" href="/style.css">
+</head><body>
+<header><strong><i>◈</i> MyCore</strong><span id="net">Local Play</span></header>
+<main>
+<p id="alert" role="alert"></p>
+<section hidden id="entry">
+<small>LOCAL PLAY &nbsp; / &nbsp; 04</small>
+<h1 id="title">Join a room</h1>
+<p id="intro">Scan the host's QR code on the same Wi-Fi network.</p>
+<form id="login" hidden><label for="name">Player name</label>
+<input id="name" maxlength="18" autocomplete="nickname" required placeholder="Your nickname">
+<button id="join">Join room</button></form>
+</section>
+<section hidden id="waiting"><small>JOIN REQUEST SENT</small><h1>Waiting for the host</h1>
+<p>Keep this page open while they approve your request.</p><button class="leave">Cancel request</button></section>
+<div id="lobby" hidden>
+<section class="hero"><small id="phase">LOCAL LOBBY</small>
+<h1 id="count"></h1><div id="players"></div>
+<div class="row"><button id="ready"></button><button hidden id="start">Start session</button></div>
+<p id="hint"></p></section>
+<details hidden id="invites"><summary>Invite players</summary>
+<img id="qr" alt="Scan to join" width="205" height="205">
+<p>Use your phone camera on the same Wi-Fi. Share this link only with your players.</p>
+<input id="link" readonly aria-label="Room invite"><button class="secondary" id="rotate">Replace invite</button></details>
+<section><small id="channel">ROOM CHAT</small>
+<div id="chat" role="log" aria-live="polite"></div>
+<form id="send" class="row"><input id="text" required maxlength="240" autocomplete="off" placeholder="Message" aria-label="Message"><button>Send</button></form>
+</section>
+<button class="secondary leave" id="exit">Leave room</button>
+</div>
+<footer>MyCore &nbsp; / &nbsp; Local network · Trusted Wi-Fi only</footer>
+</main><script src="/app.js"></script></body></html>

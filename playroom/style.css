@@ -1,0 +1,31 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% 0%,#201c44,transparent 450px),#080f1d;color:#f1f5ff;font:16px/1.45 system-ui,sans-serif}
+header,main{max-width:520px;margin:auto;padding:18px}
+header,.row,.player{display:flex;align-items:center;gap:9px}
+header{justify-content:space-between;padding-bottom:0}
+strong{font-size:22px}i{color:#96f6dd;font-style:normal}
+#net,small{font-weight:700;color:#8df4dd;font-size:12px;letter-spacing:1.3px}
+#net{background:#133139;padding:6px 10px;border-radius:20px}
+section,details{margin-bottom:14px;background:#121d31;border:1px solid #293956;border-radius:20px;padding:18px}
+.hero,#entry{background:linear-gradient(135deg,#302861,#162844 60%,#113443)}
+h1{font-size:26px;line-height:1.2;margin:8px 0 15px}
+p,footer,label{color:#b5c5e1;font-size:14px}p:last-child{margin-bottom:0}
+#alert{color:#ffc494;margin:0 0 9px}#alert:empty{display:none}
+input,button{border-radius:12px;font:inherit;min-height:46px;padding:10px 13px;border:0}
+input{width:100%;min-width:0;color:white;background:#0a1122;border:1px solid #425573}
+button{font-size:14px;color:#071d29;font-weight:700;background:#74edd9;cursor:pointer}
+button:disabled{opacity:.55;cursor:auto}
+.secondary,#ready{background:#2d4064;color:white}
+#login input,#link{margin:7px 0 12px}
+#login button,#exit,.row button:not(#send button){flex:1;width:100%}
+.player{border-top:1px solid #ffffff20;padding:10px 0;flex-wrap:wrap;font-size:14px}
+.player span{flex:1;overflow-wrap:anywhere}.player em{font-style:normal;font-size:12px;color:#b6c6ea}
+.player button{min-height:40px;padding:6px 9px}
+#players{margin-bottom:10px}
+#qr{background:white;display:block;margin:18px auto 8px;max-width:100%;height:auto}
+summary{cursor:pointer;font-weight:600}
+#chat{max-height:220px;overflow:auto;overflow-wrap:anywhere;margin:12px 0}
+#chat p{margin:6px 0;padding:8px 10px;border-radius:10px;background:#1c2a45;color:#ecf2ff}
+#chat b{color:#9df1e4;font-size:13px}
+footer{text-align:center;font-size:12px;margin:22px 0}

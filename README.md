@@ -2,6 +2,10 @@
 
 MyCore transfers files and memory commands over a reachable TCP connection. Use the Android and Python components from this release together. A v11 client cannot complete v12 identity checks. Existing Android installs should be updated in place with the same signing key.
 
+## Local Play for browsers
+
+[Host a four-player room](playroom/README.md) with QR invitations, host approval, ready checks and chat on trusted Wi-Fi. This optional Termux or laptop module runs separately from file sync. It uses local HTTP and requires no APK update.
+
 ## Windows receiver
 
 Use Python 3.10 or newer. From the project root, run the following in PowerShell under the same Windows user that owns the inbox.
